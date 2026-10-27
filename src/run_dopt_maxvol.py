@@ -82,10 +82,12 @@ def run_maxvol(amat_path, fm_setup, traj_list_path, component, rcond, outdir):
 
     try:
         from maxvolpy.maxvol import maxvol
+        say("run_dopt_maxvol: using maxvolpy.maxvol")
     except ImportError:
-        say("ERROR: maxvolpy not found. Install with: pip install maxvolpy")
-        log.close()
-        sys.exit(1)
+        # maxvolpy does not build against numpy >= 2; use the vendored numpy implementation
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from maxvol_local import maxvol
+        say("run_dopt_maxvol: maxvolpy not found, using src/maxvol_local.py (numpy MaxVol, QR start)")
 
     n_rows_atomic, n_cols_atomic = A_atomic_ref.shape
     if n_rows_atomic < n_cols_atomic:
