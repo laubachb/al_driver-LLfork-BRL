@@ -309,7 +309,7 @@ def main(args):
 
             if not restart_controller.SOLVE_AMAT:
             
-                if not gen_ff.solve_amat_started(): 
+                if not gen_ff.solve_amat_started() and not gen_ff.solve_amat_completed():  # resume: a finished solve needs no restart
                 
                     print("Starting solve_amat from scratch")            
             
@@ -840,7 +840,7 @@ def main(args):
                 # Check whether we have previously started 
                 # only works for dlasso/dlars... for all other algorithms, assumes false
             
-                if not gen_ff.solve_amat_started(config.N_HYPER_SETS): 
+                if not gen_ff.solve_amat_started(config.N_HYPER_SETS) and not gen_ff.solve_amat_completed(): 
                     print("Starting solve_amat from scratch")
             
                     active_job = gen_ff.solve_amat(THIS_ALC, 
