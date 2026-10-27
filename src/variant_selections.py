@@ -180,6 +180,16 @@ def select_frames_dopt(md_dir, n_frames, inverse_path, fm_setup, component, gamm
     frames-only convergence signal. Idempotent: an existing dopt_frame_selection.dat is reused."""
     pool = os.path.join(md_dir, "traj_250F.xyz")
     done = os.path.join(md_dir, "dopt_frame_selection.dat")
+    if not os.path.isfile(pool):
+        # DO_CLUSTER=False: the driver only pared 20 frames; build the 250-frame pool from the full run
+        full = os.path.join(md_dir, "traj_bad_r.ge.rin+dp_dftbfrq.xyz")
+        if os.path.isfile(full):
+            allf = _read_xyz_frames(full)
+            skip = max(1, len(allf) // 250)
+            with open(pool, "w") as f:
+                for _, lines in allf[::skip][:250]:
+                    f.writelines(lines)
+            print("select_frames_dopt: built {} from {} ({} of {} frames)".format(pool, full, min(250, len(allf[::skip])), len(allf)))
     if os.path.isfile(done):
         chosen = np.loadtxt(done, dtype=int, ndmin=1)
         g = np.loadtxt(os.path.join(md_dir, "dopt_frame_gamma.txt"), ndmin=2)[:, 0]
