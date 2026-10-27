@@ -1187,7 +1187,7 @@ def main(args):
                     if config.DOPT_FRAMES and n_dopt_sel:
                         # bulk frames for DFT chosen by extrapolation grade instead of the even stride
                         for THIS_CASE in range(config.NO_CASES):
-                            variant_selections.select_frames_dopt(
+                            n_fr, n_fr_above = variant_selections.select_frames_dopt(
                                 md_dir       = "CASE-" + str(THIS_CASE) + "_INDEP_0",
                                 n_frames     = config.DOPT_NFRAMES,
                                 inverse_path = "inverse_A_subset.npy",
@@ -1227,6 +1227,36 @@ def main(args):
             
             if config.DO_CLUSTER:
                 tasks = ["20","all"]
+
+            if config.DOPT_FRAMES and (not config.DO_CLUSTER) and (not restart_controller.CLEANSETUP_QM):
+                # frames-only D-opt: no cluster selection ran, so run maxvol here and grade the bulk frames
+                n_fr_above = 0
+                for THIS_CASE in range(config.NO_CASES):
+                    n_fr, n_fr_above = variant_selections.select_frames_dopt(
+                        md_dir       = "CASE-" + str(THIS_CASE) + "_INDEP_0",
+                        n_frames     = config.DOPT_NFRAMES,
+                        inverse_path = "inverse_A_subset.npy",
+                        fm_setup     = "GEN_FF/fm_setup.in",
+                        component    = config.DO_COMPONENT,
+                        gamma_abs    = config.DOPT_GAMMA_ABS,
+                        gamma_min    = config.DOPT_GAMMA_MIN,
+                        rcond        = config.DOPT_RCOND,
+                        driver_dir   = config.DRIVER_DIR,
+                        job          = dict(job_executable=config.CHIMES_LSQ, job_nodes=str(config.DOPT_DESC_NODES),
+                                            job_ppn=str(config.DOPT_DESC_PPN), job_walltime=str(config.DOPT_DESC_TIME),
+                                            job_queue=config.DOPT_DESC_QUEUE, job_account=config.HPC_ACCOUNT,
+                                            job_system=config.HPC_SYSTEM, job_email=config.HPC_EMAIL,
+                                            job_modules=config.DOPT_DESC_MODULES, job_python=config.HPC_PYTHON,
+                                            maxvol_job_python=config.DOPT_MAXVOL_PYTHON,
+                                            maxvol_job_nodes=str(config.DOPT_MAXVOL_NODES),
+                                            maxvol_job_ppn=str(config.DOPT_MAXVOL_PPN),
+                                            maxvol_job_walltime=str(config.DOPT_MAXVOL_TIME),
+                                            maxvol_job_queue=config.DOPT_MAXVOL_QUEUE,
+                                            maxvol_job_modules=config.DOPT_MAXVOL_MODULES))
+                if n_fr_above == 0 and getattr(config, 'DOPT_STOP_ON_EMPTY', True):
+                    print("select_frames_dopt: no bulk frame reaches DOPT_GAMMA_MIN - frames-only D-opt AL converged.")
+                    gen_selections.finish_dopt_al_convergence(restart_controller, THIS_ALC, EMAIL_ADD, config.DRIVER_DIR)
+                    break
             
             if not restart_controller.CLEANSETUP_QM:
             

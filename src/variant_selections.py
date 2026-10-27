@@ -141,25 +141,68 @@ def _gamma_score(inverse, component, use_abs):
 
 # ---------------------------------------------------------------- gamma-selected bulk frames
 
-def select_frames_dopt(md_dir, n_frames, inverse_path, fm_setup, component, gamma_abs, job):
+def _launch_maxvol_job(fm_setup, component, rcond, job, driver_dir=""):
+    """Run run_dopt_maxvol.py for the current fit (used when no DOPT cluster selection produced the inverse,
+    i.e. frames-only D-opt with DO_CLUSTER=False). Returns (job id, path of inverse_A_subset.npy)."""
+    curr = helpers.run_bash_cmnd("pwd").rstrip()
+    gen_ff = os.path.dirname(fm_setup)
+    amat = os.path.join(gen_ff, "A_comb.txt") if os.path.exists(os.path.join(gen_ff, "A_comb.txt")) \
+        else os.path.join(gen_ff, "A.txt")
+    traj_list = os.path.join(gen_ff, "traj_list.dat")
+    driver_dir = driver_dir or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    work = "DOPT_MAXVOL"
+    helpers.run_bash_cmnd("rm -rf " + work); helpers.run_bash_cmnd("mkdir " + work)
+    parts = [job.get("maxvol_job_python") or job.get("job_python", "python3"),
+             os.path.join(driver_dir, "src", "run_dopt_maxvol.py"),
+             "--amat", os.path.join(curr, amat), "--outdir", os.path.join(curr, work), "--rcond", str(rcond),
+             "--fm-setup", os.path.join(curr, fm_setup)]
+    if os.path.exists(traj_list):
+        parts += ["--traj-list", os.path.join(curr, traj_list)]
+    if component:
+        parts.append("--component")
+    parts += ["|", "tee", "dopt_maxvol_job.log"]
+    mj = dict(job, job_name="dopt_maxvol", job_nodes=job.get("maxvol_job_nodes") or job["job_nodes"],
+              job_ppn=job.get("maxvol_job_ppn") or "1", job_walltime=job.get("maxvol_job_walltime") or job["job_walltime"],
+              job_queue=job.get("maxvol_job_queue") or job["job_queue"],
+              job_modules=job.get("maxvol_job_modules", "") if job.get("maxvol_job_modules", "") != "" else job["job_modules"])
+    jid = _launch_python_job(work, " ".join(parts), mj, "run_dopt_maxvol.cmd")
+    return jid, os.path.join(work, "inverse_A_subset.npy")
+
+
+def select_frames_dopt(md_dir, n_frames, inverse_path, fm_setup, component, gamma_abs, job,
+                       gamma_min=None, rcond=1.0e-12, driver_dir=""):
     """Replace md_dir/traj_20F.xyz by the n_frames frames of md_dir/traj_250F.xyz with the largest
     extrapolation grade (max atom gamma against inverse_path). The even-stride file is kept as
-    traj_20F.even.xyz. Writes dopt_frame_gamma.txt / dopt_frame_selection.dat in md_dir."""
+    traj_20F.even.xyz. Writes dopt_frame_gamma.txt / dopt_frame_selection.dat in md_dir.
+
+    If inverse_path does not exist (frames-only D-opt, DO_CLUSTER=False) the maxvol job is run here.
+    Returns (n_chosen, n_above): n_above = frames with max atom gamma >= gamma_min (None -> n_chosen), the
+    frames-only convergence signal. Idempotent: an existing dopt_frame_selection.dat is reused."""
     pool = os.path.join(md_dir, "traj_250F.xyz")
+    done = os.path.join(md_dir, "dopt_frame_selection.dat")
+    if os.path.isfile(done):
+        chosen = np.loadtxt(done, dtype=int, ndmin=1)
+        g = np.loadtxt(os.path.join(md_dir, "dopt_frame_gamma.txt"), ndmin=2)[:, 0]
+        n_above = int(np.sum(g >= gamma_min)) if gamma_min is not None else len(chosen)
+        print("select_frames_dopt: {} exists ({} frames); skipping".format(done, len(chosen)))
+        return len(chosen), n_above
     if not os.path.isfile(pool):
         print("select_frames_dopt: {} missing, keeping even-stride frames".format(pool))
-        return 0
+        return 0, -1
     frames = _read_xyz_frames(pool)
     print("select_frames_dopt: {} candidate frames in {}".format(len(frames), pool))
     work = "DOPT_FRAMES"
     _write_candidates(frames, work, wrap=True)
     _write_fm_setup(fm_setup, os.path.join(work, "fm_setup.in"), len(frames), wrap=True)
-    jid = _launch_descriptor_job(work, dict(job, job_name="dopt_frames"))
-    helpers.wait_for_jobs([jid], job_system=job["job_system"], verbose=True, job_name="dopt_frames")
+    jobs = [_launch_descriptor_job(work, dict(job, job_name="dopt_frames"))]
+    if not os.path.isfile(inverse_path):
+        mv_id, inverse_path = _launch_maxvol_job(fm_setup, component, rcond, job, driver_dir)
+        jobs.append(mv_id)
+    helpers.wait_for_jobs(jobs, job_system=job["job_system"], verbose=True, job_name="dopt_frames")
     amat = os.path.join(work, "A.txt")
-    if not os.path.isfile(amat):
-        print("ERROR (select_frames_dopt): descriptor job produced no A.txt; keeping even-stride frames")
-        return 0
+    if not os.path.isfile(amat) or not os.path.isfile(inverse_path):
+        print("ERROR (select_frames_dopt): descriptor/maxvol job produced no output; keeping even-stride frames")
+        return 0, -1
     inverse = np.load(inverse_path)
     scores = _stream_atom_scores(amat, [n for n, _ in frames], _gamma_score(inverse, component, gamma_abs))
     del inverse
@@ -181,7 +224,10 @@ def select_frames_dopt(md_dir, n_frames, inverse_path, fm_setup, component, gamm
           "selected min {:.3g})".format(len(chosen), even, frame_max.max(), float(np.median(frame_max)),
                                         frame_max[chosen].min()))
     helpers.run_bash_cmnd("rm -f " + os.path.join(work, "candidate_*.xyzf"))
-    return len(chosen)
+    n_above = int(np.sum(frame_max >= gamma_min)) if gamma_min is not None else len(chosen)
+    if gamma_min is not None:
+        print("select_frames_dopt: {} of {} frames have gamma >= {}".format(n_above, len(frames), gamma_min))
+    return len(chosen), n_above
 
 
 # ---------------------------------------------------------------- query by committee
