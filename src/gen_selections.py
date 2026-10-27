@@ -1016,7 +1016,7 @@ def _build_a_atomic_from_file(amat_path, fm_setup_path=None, traj_list_path=None
 
 
 def _compute_cluster_gamma_from_amat(cand_amat_path, inverse_a_subset, all_clusters,
-                                     component=False):
+                                     component=False, gamma_abs=False):
     """
     Compute per-cluster mean gamma by streaming the candidate A matrix.
 
@@ -1054,11 +1054,15 @@ def _compute_cluster_gamma_from_amat(cand_amat_path, inverse_a_subset, all_clust
                     atom_max = -np.inf
                     for atomic_row in (fx, fy, fz):
                         dot_products = atomic_row @ inverse_a_subset
+                        if gamma_abs:
+                            dot_products = np.abs(dot_products)
                         atom_max = max(atom_max, float(np.max(dot_products)))
                     atom_gammas.append(atom_max)
                 else:
                     atomic_row   = np.concatenate((fx, fy, fz))
                     dot_products = atomic_row @ inverse_a_subset
+                    if gamma_abs:
+                        dot_products = np.abs(dot_products)
                     atom_gammas.append(float(np.max(dot_products)))
 
             cluster_gamma.append(float(np.mean(atom_gammas)))
@@ -1137,6 +1141,7 @@ def gen_subset_dopt(**kwargs):
     default_keys[26] = "maxvol_job_mem"     ; default_values[26] = ""          # GB; used on UM-ARC
     default_keys[27] = "maxvol_job_account" ; default_values[27] = ""          # empty → use job_account
     default_keys[28] = "maxvol_job_python"  ; default_values[28] = ""          # empty → use job_python; should provide maxvolpy
+    default_keys.append("gamma_abs"); default_values.append(False)   # score max |a.A^-1| (standard extrapolation grade) instead of signed max
 
     args = dict(list(zip(default_keys, default_values)))
     args.update(kwargs)
@@ -1145,6 +1150,7 @@ def gen_subset_dopt(**kwargs):
     GAMMA_MAX = float(args["gamma_max"])
     COMPONENT = bool(args["component"])
     RCOND     = float(args["rcond"])
+    GAMMA_ABS = bool(args["gamma_abs"])
 
     # Resolve maxvol job resource defaults from the descriptor-job settings
     mv_nodes    = args["maxvol_job_nodes"]    or args["job_nodes"]
@@ -1354,7 +1360,9 @@ def gen_subset_dopt(**kwargs):
     ################################
 
     cluster_gamma, n_atoms_cand = _compute_cluster_gamma_from_amat(
-        cand_amat_path, inverse_a_subset, all_clusters, component=COMPONENT)
+        cand_amat_path, inverse_a_subset, all_clusters, component=COMPONENT, gamma_abs=GAMMA_ABS)
+    print("gen_subset_dopt: gamma definition = {} over components, mean over atoms".format(
+        "max |a.A^-1|" if GAMMA_ABS else "signed max a.A^-1 (legacy)"))
 
     del inverse_a_subset
     gc.collect()

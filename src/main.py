@@ -11,6 +11,7 @@ import gen_ff
 import run_md
 import cluster
 import gen_selections
+import variant_selections
 import qm_driver
 import restart
 import verify_config
@@ -460,7 +461,7 @@ def main(args):
             
             if not restart_controller.CLUENER_CALC:
 
-                if config.DO_DOPT:
+                if config.DO_DOPT or config.DO_QBC:
                     # D-optimality path: descriptors are generated during CLU_SELECTION;
                     # ChIMES dumb-energy calculation is not needed.
                     print("DO_DOPT=True: skipping ChIMES dumb-energy calculation (CLUENER_CALC).")
@@ -498,6 +499,7 @@ def main(args):
                 if config.DO_DOPT:
                     n_dopt_sel = gen_selections.gen_subset_dopt(
                             gamma_min          = config.DOPT_GAMMA_MIN,
+                            gamma_abs          = config.DOPT_GAMMA_ABS,
                             gamma_max          = config.DOPT_GAMMA_MAX,
                             component          = config.DO_COMPONENT,
                             rcond              = config.DOPT_RCOND,
@@ -519,6 +521,28 @@ def main(args):
                             maxvol_job_queue   = config.DOPT_MAXVOL_QUEUE,
                             maxvol_job_modules = config.DOPT_MAXVOL_MODULES,
                             maxvol_job_mem     = str(config.DOPT_MAXVOL_MEM) if config.DOPT_MAXVOL_MEM else "")
+                elif config.DO_QBC:
+                    n_dopt_sel = variant_selections.gen_subset_qbc(
+                            qbc_k              = config.QBC_K,
+                            qbc_thresh         = config.QBC_THRESH,
+                            qbc_ridge          = config.QBC_RIDGE,
+                            driver_dir         = config.DRIVER_DIR,
+                            job_python         = config.HPC_PYTHON,
+                            job_executable     = config.CHIMES_LSQ,
+                            job_nodes          = str(config.DOPT_DESC_NODES),
+                            job_ppn            = str(config.DOPT_DESC_PPN),
+                            job_walltime       = str(config.DOPT_DESC_TIME),
+                            job_queue          = config.DOPT_DESC_QUEUE,
+                            job_account        = config.HPC_ACCOUNT,
+                            job_system         = config.HPC_SYSTEM,
+                            job_email          = config.HPC_EMAIL,
+                            job_modules        = config.DOPT_DESC_MODULES,
+                            committee_job_python   = config.DOPT_MAXVOL_PYTHON,
+                            committee_job_nodes    = str(config.DOPT_MAXVOL_NODES),
+                            committee_job_ppn      = str(config.DOPT_MAXVOL_PPN),
+                            committee_job_walltime = str(config.DOPT_MAXVOL_TIME),
+                            committee_job_queue    = config.DOPT_MAXVOL_QUEUE,
+                            committee_job_modules  = config.DOPT_MAXVOL_MODULES)
                 else:
                     gen_selections.gen_subset(
                             nsel     = config.MEM_NSEL, # Number of selections to make
@@ -536,7 +560,7 @@ def main(args):
                 
                 helpers.email_user(config.DRIVER_DIR, EMAIL_ADD, "ALC-" + str(THIS_ALC) + " status: " + "CLU_SELECTION: COMPLETE ")
 
-                if (config.DO_DOPT and n_dopt_sel == 0
+                if ((config.DO_DOPT or config.DO_QBC) and n_dopt_sel == 0
                         and getattr(config, 'DOPT_STOP_ON_EMPTY', True)):
                     if THIS_ALC == 0:
                         print("ERROR (gen_subset_dopt): No clusters selected at ALC-0.")
@@ -1066,7 +1090,7 @@ def main(args):
                         
                 if not restart_controller.CLUENER_CALC:
 
-                    if config.DO_DOPT:
+                    if config.DO_DOPT or config.DO_QBC:
                         # D-optimality path: descriptors are generated during CLU_SELECTION;
                         # ChIMES dumb-energy calculation is not needed.
                         print("DO_DOPT=True: skipping ChIMES dumb-energy calculation (CLUENER_CALC).")
@@ -1105,6 +1129,7 @@ def main(args):
                     if config.DO_DOPT:
                         n_dopt_sel = gen_selections.gen_subset_dopt(
                                 gamma_min          = config.DOPT_GAMMA_MIN,
+                                gamma_abs          = config.DOPT_GAMMA_ABS,
                                 gamma_max          = config.DOPT_GAMMA_MAX,
                                 component          = config.DO_COMPONENT,
                                 rcond              = config.DOPT_RCOND,
@@ -1126,6 +1151,28 @@ def main(args):
                                 maxvol_job_queue   = config.DOPT_MAXVOL_QUEUE,
                                 maxvol_job_modules = config.DOPT_MAXVOL_MODULES,
                                 maxvol_job_mem     = str(config.DOPT_MAXVOL_MEM) if config.DOPT_MAXVOL_MEM else "")
+                    elif config.DO_QBC:
+                        n_dopt_sel = variant_selections.gen_subset_qbc(
+                                qbc_k              = config.QBC_K,
+                                qbc_thresh         = config.QBC_THRESH,
+                                qbc_ridge          = config.QBC_RIDGE,
+                                driver_dir         = config.DRIVER_DIR,
+                                job_python         = config.HPC_PYTHON,
+                                job_executable     = config.CHIMES_LSQ,
+                                job_nodes          = str(config.DOPT_DESC_NODES),
+                                job_ppn            = str(config.DOPT_DESC_PPN),
+                                job_walltime       = str(config.DOPT_DESC_TIME),
+                                job_queue          = config.DOPT_DESC_QUEUE,
+                                job_account        = config.HPC_ACCOUNT,
+                                job_system         = config.HPC_SYSTEM,
+                                job_email          = config.HPC_EMAIL,
+                                job_modules        = config.DOPT_DESC_MODULES,
+                                committee_job_python   = config.DOPT_MAXVOL_PYTHON,
+                                committee_job_nodes    = str(config.DOPT_MAXVOL_NODES),
+                                committee_job_ppn      = str(config.DOPT_MAXVOL_PPN),
+                                committee_job_walltime = str(config.DOPT_MAXVOL_TIME),
+                                committee_job_queue    = config.DOPT_MAXVOL_QUEUE,
+                                committee_job_modules  = config.DOPT_MAXVOL_MODULES)
                     else:
                         gen_selections.gen_subset(
                                 repo      = "../CENTRAL_REPO/full_repo.energies_normed",
@@ -1137,11 +1184,27 @@ def main(args):
 
                     gen_selections.populate_repo(THIS_ALC)
 
+                    if config.DOPT_FRAMES and n_dopt_sel:
+                        # bulk frames for DFT chosen by extrapolation grade instead of the even stride
+                        for THIS_CASE in range(config.NO_CASES):
+                            variant_selections.select_frames_dopt(
+                                md_dir       = "CASE-" + str(THIS_CASE) + "_INDEP_0",
+                                n_frames     = config.DOPT_NFRAMES,
+                                inverse_path = "inverse_A_subset.npy",
+                                fm_setup     = "GEN_FF/fm_setup.in",
+                                component    = config.DO_COMPONENT,
+                                gamma_abs    = config.DOPT_GAMMA_ABS,
+                                job          = dict(job_executable=config.CHIMES_LSQ, job_nodes=str(config.DOPT_DESC_NODES),
+                                                    job_ppn=str(config.DOPT_DESC_PPN), job_walltime=str(config.DOPT_DESC_TIME),
+                                                    job_queue=config.DOPT_DESC_QUEUE, job_account=config.HPC_ACCOUNT,
+                                                    job_system=config.HPC_SYSTEM, job_email=config.HPC_EMAIL,
+                                                    job_modules=config.DOPT_DESC_MODULES))
+
                     restart_controller.update_file("CLU_SELECTION: COMPLETE" + '\n')
 
                     helpers.email_user(config.DRIVER_DIR, EMAIL_ADD, "ALC-" + str(THIS_ALC) + " status: " + "CLU_SELECTION: COMPLETE ")
 
-                    if (config.DO_DOPT and n_dopt_sel == 0
+                    if ((config.DO_DOPT or config.DO_QBC) and n_dopt_sel == 0
                             and getattr(config, 'DOPT_STOP_ON_EMPTY', True)):
                         if THIS_ALC == 0:
                             print("ERROR (gen_subset_dopt): No clusters selected at ALC-0.")

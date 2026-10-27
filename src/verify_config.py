@@ -1540,7 +1540,13 @@ def verify(user_config):
 
             user_config.DO_DOPT = False
 
-        if user_config.DO_DOPT:
+        # --- study-variant flags (branch blaubach/study-variants) ---
+        for name, default in (("DOPT_GAMMA_ABS", False), ("DOPT_FRAMES", False), ("DOPT_NFRAMES", 20),
+                              ("DO_QBC", False), ("QBC_K", 8), ("QBC_THRESH", 1.0), ("QBC_RIDGE", 1.0e-6)):
+            if not hasattr(user_config, name):
+                print("WARNING: Option config.{} was not set; using {}".format(name, default))
+                setattr(user_config, name, default)
+        if user_config.DO_DOPT or user_config.DO_QBC:
 
             if not hasattr(user_config,'DOPT_GAMMA_MIN'):
 
