@@ -180,7 +180,7 @@ def continue_job(*argv, **kwargs):
 
                 print("            Resubmitting.")
 
-                if args["job_system"] == "slurm" or "TACC" or "UM-ARC":
+                if args["job_system"] == "slurm" or args["job_system"] == "TACC" or args["job_system"] == "UM-ARC":
                     job_list.append(helpers.run_bash_cmnd("sbatch run_vasp.cmd").split()[-1])
                 else:    
                     job_list.append(helpers.run_bash_cmnd("qsub run_vasp.cmd").replace('\n', ''))
@@ -369,10 +369,12 @@ def check_convergence(my_ALC, *argv, **kwargs):
             line = contents[targ].split('=')
             
             # Make sure it contains the expected value, then replace with 38/Normal
+	    
+            line[1] = line[1].split()[0]
             
             if "IALGO" in line[0]:
 
-                if int(line[1]) != 48:
+                if line[1] != "48":
                     print("        WARNING: Expected IALGO = 48, got",line[1])
                     print("        Would have replaced with 38") 
                     print("        Declaring the problem impossible and ignoring: ",base_list[j] +".OUTCAR","\n")
@@ -594,7 +596,7 @@ def post_process(*argv, **kwargs):
             # Figure out the temperature
             
             
-            tmpfile = ''.join(outcar_list[j].split("OUTCAR"))+"POSCAR"
+            tmpfile = outcar_list[j][:-len(".OUTCAR")] + ".POSCAR"
             tmp_temp =  helpers.head(tmpfile,1)[0].split()[-2]
             
             tmpfile = outcar_list[j]
@@ -816,8 +818,8 @@ def setup_vasp(my_ALC, *argv, **kwargs):
                 if my_smear == "TRAJ_LIST":
 
                     for k in range(len(temps)):
-    
-                        if ("CASE-" + str(k) in sel_file) or (temps[k][2] in sel_file):
+
+                        if ("CASE-" + str(k) in sel_file) or (temps[k][1] in sel_file):
                     
                             temp = temps[k][2]
 

@@ -11,6 +11,7 @@ import gen_ff
 import run_md
 import cluster
 import gen_selections
+import variant_selections
 import qm_driver
 import restart
 import verify_config
@@ -180,7 +181,20 @@ def main(args):
         config.MD_SER = config.CHIMES_MD_SER 
         
     if hasattr(config, "CHIMES_MD_MODULES") and not hasattr(config,"MD_MODULES"):
-        config.MD_MODULES = config.CHIMES_MD_MODULES         
+        config.MD_MODULES = config.CHIMES_MD_MODULES   
+	
+
+    if (config.DO_HIERARCH) and (config.HIERARCH_METHOD is None):
+        config.HIERARCH_METHOD = config.MD_STYLE
+        print("Set config.HIERARCH_METHOD to", config.MD_STYLE) 
+
+    if (config.DO_HIERARCH) and (config.HIERARCH_EXE is None):
+        try:
+            config.HIERARCH_EXE = config.MD_SER
+            print("Set config.HIERARCH_EXE to", config.MD_SER) 
+        except:
+            config.HIERARCH_EXE = config.MD_MPI 
+            print("Set config.HIERARCH_EXE to", config.MD_MPI)        
 
     ################################
     ################################
@@ -217,6 +231,9 @@ def main(args):
     for THIS_ALC in ALC_LIST:
 
         THIS_ALC = int(THIS_ALC)
+
+        if restart_controller.DOPT_AL_COMPLETE:
+            break
                 
         # Let the ALC process know whether this is a restarted cycle or a completely new cycle
         
@@ -264,13 +281,15 @@ def main(args):
             
                 active_job = gen_ff.build_amat(THIS_ALC,
                         do_hierarch        = config.DO_HIERARCH,
+			hierarch_method    = config.HIERARCH_METHOD,
                         hierarch_files     = config.HIERARCH_PARAM_FILES,    
-                        hierarch_exe       = config.MD_SER,
+                        hierarch_exe       = config.HIERARCH_EXE,
                         do_correction      = config.FIT_CORRECTION,
                         correction_method  = config.CORRECTED_TYPE,
                         correction_files   = config.CORRECTED_TYPE_FILES,
                         correction_exe     = config.CORRECTED_TYPE_EXE,
-                        correction_temps   = config.CORRECTED_TEMPS_BY_FILE,                        
+                        correction_temps   = config.CORRECTED_TEMPS_BY_FILE, 
+			n_hyper_sets       = config.N_HYPER_SETS,                       
                         prev_gen_path      = config.ALC0_FILES,
                         job_email          = config.HPC_EMAIL,
                         job_ppn            = str(config.HPC_PPN),
@@ -291,7 +310,7 @@ def main(args):
 
             if not restart_controller.SOLVE_AMAT:
             
-                if not gen_ff.solve_amat_started(): 
+                if not gen_ff.solve_amat_started() and not gen_ff.solve_amat_completed():  # resume: a finished solve needs no restart
                 
                     print("Starting solve_amat from scratch")            
             
@@ -442,47 +461,100 @@ def main(args):
             
             if not restart_controller.CLUENER_CALC:
 
-                # Compute cluster energies
-            
-                active_jobs = cluster.get_repo_energies(
-                        base_runfile   = config.WORKING_DIR + "ALL_BASE_FILES/" + "run_md.cluster",
-                        driver_dir     = config.DRIVER_DIR,
-                        job_email      = config.HPC_EMAIL,
-                        job_ppn        = str(config.HPC_PPN),
-                        job_queue      = config.CALC_REPO_ENER_QUEUE,
-                        job_walltime   = str(config.CALC_REPO_ENER_TIME),                    
-                        job_cent_queue    = config.CALC_REPO_ENER_CENT_QUEUE,
-                        job_cent_walltime = str(config.CALC_REPO_ENER_CENT_TIME), 
-                        job_account    = config.HPC_ACCOUNT, 
-                        job_system     = config.HPC_SYSTEM,
-                        job_executable = config.MD_SER)    
-                        
-                helpers.wait_for_jobs(active_jobs, job_system = config.HPC_SYSTEM, verbose = True, job_name = "get_repo_energies")
-            
-                print(helpers.run_bash_cmnd("pwd"))
-                print(helpers.run_bash_cmnd("ls -lrt"))    
-            
-                restart_controller.update_file("CLUENER_CALC: COMPLETE" + '\n')    
-                
+                if config.DO_DOPT or config.DO_QBC:
+                    # D-optimality path: descriptors are generated during CLU_SELECTION;
+                    # ChIMES dumb-energy calculation is not needed.
+                    print("DO_DOPT=True: skipping ChIMES dumb-energy calculation (CLUENER_CALC).")
+                else:
+                    # MC energy-histogram path: compute per-cluster ChIMES energies.
+                    active_jobs = cluster.get_repo_energies(
+                            base_runfile   = config.WORKING_DIR + "ALL_BASE_FILES/" + "run_md.cluster",
+                            driver_dir     = config.DRIVER_DIR,
+                            job_email      = config.HPC_EMAIL,
+                            job_ppn        = str(config.HPC_PPN),
+                            job_queue      = config.CALC_REPO_ENER_QUEUE,
+                            job_walltime   = str(config.CALC_REPO_ENER_TIME),
+                            job_cent_queue    = config.CALC_REPO_ENER_CENT_QUEUE,
+                            job_cent_walltime = str(config.CALC_REPO_ENER_CENT_TIME),
+                            job_account    = config.HPC_ACCOUNT,
+                            job_system     = config.HPC_SYSTEM,
+                            job_executable = config.MD_SER)
+
+                    helpers.wait_for_jobs(active_jobs, job_system = config.HPC_SYSTEM, verbose = True, job_name = "get_repo_energies")
+
+                restart_controller.update_file("CLUENER_CALC: COMPLETE" + '\n')
+
                 helpers.email_user(config.DRIVER_DIR, EMAIL_ADD, "ALC-" + str(THIS_ALC) + " status: " + "CLUENER_CALC: COMPLETE ")
-                
+
             else:
-                restart_controller.update_file("CLUENER_CALC: COMPLETE" + '\n')    
-            
-            
+                restart_controller.update_file("CLUENER_CALC: COMPLETE" + '\n')
+
+
             if not restart_controller.CLU_SELECTION:
-            
+
                 # Generate cluster sub-selection and store in central repository
-            
+
                 gen_selections.cleanup_repo(THIS_ALC)
-            
-                gen_selections.gen_subset(
-                        nsel     = config.MEM_NSEL, # Number of selections to make    
-                        nsweep   = config.MEM_CYCL, # Number of MC sqeeps          
-                        nbins    = config.MEM_BINS, # Number of histogram bins      
-                        ecut     = config.MEM_ECUT, # Maximum energy to consider
-                        seed     = config.SEED    ) # Seed for random number generator    
-            
+
+                if config.DO_DOPT:
+                    n_dopt_sel = gen_selections.gen_subset_dopt(
+                            gamma_min          = config.DOPT_GAMMA_MIN,
+                            local_k            = config.DOPT_LOCAL_K,
+                            local_pca          = config.DOPT_LOCAL_PCA,
+                            local_seed         = config.DOPT_LOCAL_SEED,
+                            gamma_abs          = config.DOPT_GAMMA_ABS,
+                            gamma_max          = config.DOPT_GAMMA_MAX,
+                            component          = config.DO_COMPONENT,
+                            rcond              = config.DOPT_RCOND,
+                            driver_dir         = config.DRIVER_DIR,
+                            job_python         = config.HPC_PYTHON,
+                            job_executable     = config.CHIMES_LSQ,
+                            job_nodes          = str(config.DOPT_DESC_NODES),
+                            job_ppn            = str(config.DOPT_DESC_PPN),
+                            job_walltime       = str(config.DOPT_DESC_TIME),
+                            job_queue          = config.DOPT_DESC_QUEUE,
+                            job_account        = config.HPC_ACCOUNT,
+                            job_system         = config.HPC_SYSTEM,
+                            job_email          = config.HPC_EMAIL,
+                            job_modules        = config.DOPT_DESC_MODULES,
+                            maxvol_job_python  = config.DOPT_MAXVOL_PYTHON,
+                            maxvol_job_nodes   = str(config.DOPT_MAXVOL_NODES),
+                            maxvol_job_ppn     = str(config.DOPT_MAXVOL_PPN),
+                            maxvol_job_walltime= str(config.DOPT_MAXVOL_TIME),
+                            maxvol_job_queue   = config.DOPT_MAXVOL_QUEUE,
+                            maxvol_job_modules = config.DOPT_MAXVOL_MODULES,
+                            maxvol_job_mem     = str(config.DOPT_MAXVOL_MEM) if config.DOPT_MAXVOL_MEM else "")
+                elif config.DO_QBC:
+                    n_dopt_sel = variant_selections.gen_subset_qbc(
+                            qbc_k              = config.QBC_K,
+                            qbc_thresh         = config.QBC_THRESH,
+                            qbc_ridge          = config.QBC_RIDGE,
+                            driver_dir         = config.DRIVER_DIR,
+                            job_python         = config.HPC_PYTHON,
+                            job_executable     = config.CHIMES_LSQ,
+                            job_nodes          = str(config.DOPT_DESC_NODES),
+                            job_ppn            = str(config.DOPT_DESC_PPN),
+                            job_walltime       = str(config.DOPT_DESC_TIME),
+                            job_queue          = config.DOPT_DESC_QUEUE,
+                            job_account        = config.HPC_ACCOUNT,
+                            job_system         = config.HPC_SYSTEM,
+                            job_email          = config.HPC_EMAIL,
+                            job_modules        = config.DOPT_DESC_MODULES,
+                            committee_job_python   = config.DOPT_MAXVOL_PYTHON,
+                            committee_job_nodes    = str(config.DOPT_MAXVOL_NODES),
+                            committee_job_ppn      = str(config.DOPT_MAXVOL_PPN),
+                            committee_job_walltime = str(config.DOPT_MAXVOL_TIME),
+                            committee_job_queue    = config.DOPT_MAXVOL_QUEUE,
+                            committee_job_modules  = config.DOPT_MAXVOL_MODULES)
+                else:
+                    gen_selections.gen_subset(
+                            nsel     = config.MEM_NSEL, # Number of selections to make
+                            nsweep   = config.MEM_CYCL, # Number of MC sweeps
+                            nbins    = config.MEM_BINS, # Number of histogram bins
+                            ecut     = config.MEM_ECUT, # Maximum energy to consider
+                            seed     = config.SEED    ) # Seed for random number generator
+                    n_dopt_sel = None
+
                 gen_selections.populate_repo(THIS_ALC)
 
                 repo = "CASE-" + str(THIS_CASE) + "_INDEP_" + str(THIS_INDEP) + "/CFG_REPO/"
@@ -490,6 +562,16 @@ def main(args):
                 restart_controller.update_file("CLU_SELECTION: COMPLETE" + '\n')
                 
                 helpers.email_user(config.DRIVER_DIR, EMAIL_ADD, "ALC-" + str(THIS_ALC) + " status: " + "CLU_SELECTION: COMPLETE ")
+
+                if ((config.DO_DOPT or config.DO_QBC) and n_dopt_sel == 0
+                        and getattr(config, 'DOPT_STOP_ON_EMPTY', True)):
+                    if THIS_ALC == 0:
+                        print("ERROR (gen_subset_dopt): No clusters selected at ALC-0.")
+                        print("Cannot continue active learning without an initial selection.")
+                        exit(1)
+                    gen_selections.finish_dopt_al_convergence(
+                        restart_controller, THIS_ALC, EMAIL_ADD, config.DRIVER_DIR)
+                    break
                 
             else:
                 restart_controller.update_file("CLU_SELECTION: COMPLETE" + '\n')
@@ -719,8 +801,9 @@ def main(args):
                 
                     active_jobs = gen_ff.build_amat(THIS_ALC,
                             do_hierarch        = config.DO_HIERARCH,
+			    hierarch_method    = config.HIERARCH_METHOD,
                             hierarch_files     = config.HIERARCH_PARAM_FILES,
-                            hierarch_exe       = config.MD_SER,
+                            hierarch_exe       = config.HIERARCH_EXE,
                             do_correction      = config.FIT_CORRECTION,
                             correction_method  = config.CORRECTED_TYPE,
                             correction_files   = config.CORRECTED_TYPE_FILES,
@@ -744,8 +827,9 @@ def main(args):
                         prev_qm_all_path = qm_all_path,
                         prev_qm_20_path  = qm_20F_path,
                         do_hierarch      = config.DO_HIERARCH,
+			hierarch_method  = config.HIERARCH_METHOD,
                         hierarch_files   = config.HIERARCH_PARAM_FILES,    
-                        hierarch_exe     = config.MD_SER,
+                        hierarch_exe     = config.HIERARCH_EXE, #config.MD_SER,
                         do_correction    = config.FIT_CORRECTION,
                         correction_method= config.CORRECTED_TYPE,
                         correction_files = config.CORRECTED_TYPE_FILES,
@@ -767,7 +851,7 @@ def main(args):
                         )
             
                 if len(active_jobs) == 1:
-                    helpers.wait_for_job(active_jobs[0], job_system = config.HPC_SYSTEM, verbose = True, job_name = "build_amat")
+                    helpers.wait_for_job(active_jobs, job_system = config.HPC_SYSTEM, verbose = True, job_name = "build_amat")
                 else:
                     helpers.wait_for_jobs(active_jobs, job_system = config.HPC_SYSTEM, verbose = True, job_name = "build_amat")                    
             
@@ -783,7 +867,7 @@ def main(args):
                 # Check whether we have previously started 
                 # only works for dlasso/dlars... for all other algorithms, assumes false
             
-                if not gen_ff.solve_amat_started(config.N_HYPER_SETS): 
+                if not gen_ff.solve_amat_started(config.N_HYPER_SETS) and not gen_ff.solve_amat_completed(): 
                     print("Starting solve_amat from scratch")
             
                     active_job = gen_ff.solve_amat(THIS_ALC, 
@@ -959,7 +1043,8 @@ def main(args):
                         tight_crit     = config.TIGHT_CRIT,    
                         loose_crit     = config.LOOSE_CRIT,    
                         clu_code       = config.CLU_CODE,      
-                        compilation    = "g++ -std=c++11 -O3")
+                        compilation    = "g++ -std=c++11 -O3",
+                        run_molanal    = config.RUN_MOLANAL)
 
                 restart_controller.update_file("POST_PROC: COMPLETE" + '\n')
                 
@@ -987,18 +1072,18 @@ def main(args):
                         else:
                             cluster.list_clusters(repo, config.ATOM_TYPES)        
                 
-                            helpers.run_bash_cmnd("mv xyzlist.dat     " + "CASE-" + str(THIS_CASE) + ".xyzlist.dat"   )
-                            helpers.run_bash_cmnd("mv ts_xyzlist.dat " + "CASE-" + str(THIS_CASE) + ".ts_xyzlist.dat")
+                        helpers.run_bash_cmnd("mv xyzlist.dat     " + "CASE-" + str(THIS_CASE) + ".xyzlist.dat"   )
+                        helpers.run_bash_cmnd("mv ts_xyzlist.dat " + "CASE-" + str(THIS_CASE) + ".ts_xyzlist.dat")
                 
-                            cat_xyzlist_cmnd    += "CASE-" + str(THIS_CASE) + ".xyzlist.dat "
-                            cat_ts_xyzlist_cmnd += "CASE-" + str(THIS_CASE) + ".ts_xyzlist.dat "
-                
+                        cat_xyzlist_cmnd    += "CASE-" + str(THIS_CASE) + ".xyzlist.dat "
+                        cat_ts_xyzlist_cmnd += "CASE-" + str(THIS_CASE) + ".ts_xyzlist.dat "
+
                     helpers.cat_specific("xyzlist.dat"   , cat_xyzlist_cmnd   .split())
                     helpers.cat_specific("ts_xyzlist.dat", cat_ts_xyzlist_cmnd.split())
                 
                     helpers.run_bash_cmnd("rm -f " + cat_xyzlist_cmnd   )
                     helpers.run_bash_cmnd("rm -f " + cat_ts_xyzlist_cmnd)
-                    
+
                     restart_controller.update_file("CLUSTER_EXTRACTION: COMPLETE" + '\n')    
                     
                     helpers.email_user(config.DRIVER_DIR, EMAIL_ADD, "ALC-" + str(THIS_ALC) + " status: " + "CLUSTER_EXTRACTION: COMPLETE ")                
@@ -1007,50 +1092,134 @@ def main(args):
                 
                         
                 if not restart_controller.CLUENER_CALC:
-                
-                    # Compute cluster energies
-                
-                    gen_selections.cleanup_repo(THIS_ALC)    
-                
-                    active_jobs = cluster.get_repo_energies(
-                            calc_central   = True,
-                            base_runfile   = config.WORKING_DIR + "ALL_BASE_FILES/" + "run_md.cluster",
-                            driver_dir     = config.DRIVER_DIR,
-                            job_email      = config.HPC_EMAIL,
-                            job_ppn        = str(config.HPC_PPN),
-                            job_queue      = config.CALC_REPO_ENER_QUEUE,
-                            job_walltime   = str(config.CALC_REPO_ENER_TIME),                  
-                            job_cent_queue    = config.CALC_REPO_ENER_CENT_QUEUE,
-                            job_cent_walltime = str(config.CALC_REPO_ENER_CENT_TIME), 
-                            job_account    = config.HPC_ACCOUNT, 
-                            job_system     = config.HPC_SYSTEM,
-                            job_executable = config.MD_SER)    
-                            
-                    helpers.wait_for_jobs(active_jobs, job_system = config.HPC_SYSTEM, verbose = True, job_name = "get_repo_energies")
-                
-                    restart_controller.update_file("CLUENER_CALC: COMPLETE" + '\n')    
-                    
-                    helpers.email_user(config.DRIVER_DIR, EMAIL_ADD, "ALC-" + str(THIS_ALC) + " status: " + "CLUENER_CALC: COMPLETE ")    
+
+                    if config.DO_DOPT or config.DO_QBC:
+                        # D-optimality path: descriptors are generated during CLU_SELECTION;
+                        # ChIMES dumb-energy calculation is not needed.
+                        print("DO_DOPT=True: skipping ChIMES dumb-energy calculation (CLUENER_CALC).")
+                        gen_selections.cleanup_repo(THIS_ALC)
+                    else:
+                        # MC energy-histogram path: compute per-cluster ChIMES energies.
+                        gen_selections.cleanup_repo(THIS_ALC)
+
+                        active_jobs = cluster.get_repo_energies(
+                                calc_central   = True,
+                                base_runfile   = config.WORKING_DIR + "ALL_BASE_FILES/" + "run_md.cluster",
+                                driver_dir     = config.DRIVER_DIR,
+                                job_email      = config.HPC_EMAIL,
+                                job_ppn        = str(config.HPC_PPN),
+                                job_queue      = config.CALC_REPO_ENER_QUEUE,
+                                job_walltime   = str(config.CALC_REPO_ENER_TIME),
+                                job_cent_queue    = config.CALC_REPO_ENER_CENT_QUEUE,
+                                job_cent_walltime = str(config.CALC_REPO_ENER_CENT_TIME),
+                                job_account    = config.HPC_ACCOUNT,
+                                job_system     = config.HPC_SYSTEM,
+                                job_executable = config.MD_SER)
+
+                        helpers.wait_for_jobs(active_jobs, job_system = config.HPC_SYSTEM, verbose = True, job_name = "get_repo_energies")
+
+                    restart_controller.update_file("CLUENER_CALC: COMPLETE" + '\n')
+
+                    helpers.email_user(config.DRIVER_DIR, EMAIL_ADD, "ALC-" + str(THIS_ALC) + " status: " + "CLUENER_CALC: COMPLETE ")
                 else:
-                    restart_controller.update_file("CLUENER_CALC: COMPLETE" + '\n')    
-                
-                
+                    restart_controller.update_file("CLUENER_CALC: COMPLETE" + '\n')
+
+
                 if not restart_controller.CLU_SELECTION:
-                
+
                     # Generate cluster sub-selection and store in central repository
-                
-                    gen_selections.gen_subset(
-                             repo      = "../CENTRAL_REPO/full_repo.energies_normed",
-                             nsel      = config.MEM_NSEL, # Number of selections to make    
-                             nsweep   = config.MEM_CYCL, # Number of MC sqeeps           
-                             nbins    = config.MEM_BINS, # Number of histogram bins      
-                             ecut      = config.MEM_ECUT) # Maximum energy to consider    
-                             
-                    gen_selections.populate_repo(THIS_ALC)   
-                             
+
+                    if config.DO_DOPT:
+                        n_dopt_sel = gen_selections.gen_subset_dopt(
+                                gamma_min          = config.DOPT_GAMMA_MIN,
+                                local_k            = config.DOPT_LOCAL_K,
+                                local_pca          = config.DOPT_LOCAL_PCA,
+                                local_seed         = config.DOPT_LOCAL_SEED,
+                                gamma_abs          = config.DOPT_GAMMA_ABS,
+                                gamma_max          = config.DOPT_GAMMA_MAX,
+                                component          = config.DO_COMPONENT,
+                                rcond              = config.DOPT_RCOND,
+                                driver_dir         = config.DRIVER_DIR,
+                                job_python         = config.HPC_PYTHON,
+                                job_executable     = config.CHIMES_LSQ,
+                                job_nodes          = str(config.DOPT_DESC_NODES),
+                                job_ppn            = str(config.DOPT_DESC_PPN),
+                                job_walltime       = str(config.DOPT_DESC_TIME),
+                                job_queue          = config.DOPT_DESC_QUEUE,
+                                job_account        = config.HPC_ACCOUNT,
+                                job_system         = config.HPC_SYSTEM,
+                                job_email          = config.HPC_EMAIL,
+                                job_modules        = config.DOPT_DESC_MODULES,
+                                maxvol_job_python  = config.DOPT_MAXVOL_PYTHON,
+                                maxvol_job_nodes   = str(config.DOPT_MAXVOL_NODES),
+                                maxvol_job_ppn     = str(config.DOPT_MAXVOL_PPN),
+                                maxvol_job_walltime= str(config.DOPT_MAXVOL_TIME),
+                                maxvol_job_queue   = config.DOPT_MAXVOL_QUEUE,
+                                maxvol_job_modules = config.DOPT_MAXVOL_MODULES,
+                                maxvol_job_mem     = str(config.DOPT_MAXVOL_MEM) if config.DOPT_MAXVOL_MEM else "")
+                    elif config.DO_QBC:
+                        n_dopt_sel = variant_selections.gen_subset_qbc(
+                                qbc_k              = config.QBC_K,
+                                qbc_thresh         = config.QBC_THRESH,
+                                qbc_ridge          = config.QBC_RIDGE,
+                                driver_dir         = config.DRIVER_DIR,
+                                job_python         = config.HPC_PYTHON,
+                                job_executable     = config.CHIMES_LSQ,
+                                job_nodes          = str(config.DOPT_DESC_NODES),
+                                job_ppn            = str(config.DOPT_DESC_PPN),
+                                job_walltime       = str(config.DOPT_DESC_TIME),
+                                job_queue          = config.DOPT_DESC_QUEUE,
+                                job_account        = config.HPC_ACCOUNT,
+                                job_system         = config.HPC_SYSTEM,
+                                job_email          = config.HPC_EMAIL,
+                                job_modules        = config.DOPT_DESC_MODULES,
+                                committee_job_python   = config.DOPT_MAXVOL_PYTHON,
+                                committee_job_nodes    = str(config.DOPT_MAXVOL_NODES),
+                                committee_job_ppn      = str(config.DOPT_MAXVOL_PPN),
+                                committee_job_walltime = str(config.DOPT_MAXVOL_TIME),
+                                committee_job_queue    = config.DOPT_MAXVOL_QUEUE,
+                                committee_job_modules  = config.DOPT_MAXVOL_MODULES)
+                    else:
+                        gen_selections.gen_subset(
+                                repo      = "../CENTRAL_REPO/full_repo.energies_normed",
+                                nsel      = config.MEM_NSEL, # Number of selections to make
+                                nsweep    = config.MEM_CYCL, # Number of MC sweeps
+                                nbins     = config.MEM_BINS, # Number of histogram bins
+                                ecut      = config.MEM_ECUT) # Maximum energy to consider
+                        n_dopt_sel = None
+
+                    gen_selections.populate_repo(THIS_ALC)
+
+                    if config.DOPT_FRAMES and n_dopt_sel:
+                        # bulk frames for DFT chosen by extrapolation grade instead of the even stride
+                        for THIS_CASE in range(config.NO_CASES):
+                            n_fr, n_fr_above = variant_selections.select_frames_dopt(
+                                md_dir       = "CASE-" + str(THIS_CASE) + "_INDEP_0",
+                                n_frames     = config.DOPT_NFRAMES,
+                                inverse_path = "inverse_A_subset.npy",
+                                fm_setup     = "GEN_FF/fm_setup.in",
+                                component    = config.DO_COMPONENT,
+                                gamma_abs    = config.DOPT_GAMMA_ABS,
+                                job          = dict(job_executable=config.CHIMES_LSQ, job_nodes=str(config.DOPT_DESC_NODES),
+                                                    job_ppn=str(config.DOPT_DESC_PPN), job_walltime=str(config.DOPT_DESC_TIME),
+                                                    job_queue=config.DOPT_DESC_QUEUE, job_account=config.HPC_ACCOUNT,
+                                                    job_system=config.HPC_SYSTEM, job_email=config.HPC_EMAIL,
+                                                    job_modules=config.DOPT_DESC_MODULES))
+
                     restart_controller.update_file("CLU_SELECTION: COMPLETE" + '\n')
-                    
+
                     helpers.email_user(config.DRIVER_DIR, EMAIL_ADD, "ALC-" + str(THIS_ALC) + " status: " + "CLU_SELECTION: COMPLETE ")
+
+                    if ((config.DO_DOPT or config.DO_QBC) and n_dopt_sel == 0
+                            and getattr(config, 'DOPT_STOP_ON_EMPTY', True)
+                            and variant_selections.stop_allowed(config.NO_CASES, config.DOPT_STOP_MIN_MD_FRAC)):
+                        if THIS_ALC == 0:
+                            print("ERROR (gen_subset_dopt): No clusters selected at ALC-0.")
+                            print("Cannot continue active learning without an initial selection.")
+                            exit(1)
+                        gen_selections.finish_dopt_al_convergence(
+                            restart_controller, THIS_ALC, EMAIL_ADD, config.DRIVER_DIR)
+                        break
                 else:
                     restart_controller.update_file("CLU_SELECTION: COMPLETE" + '\n')
                                      
@@ -1065,6 +1234,37 @@ def main(args):
             
             if config.DO_CLUSTER:
                 tasks = ["20","all"]
+
+            if config.DOPT_FRAMES and (not config.DO_CLUSTER) and (not restart_controller.CLEANSETUP_QM):
+                # frames-only D-opt: no cluster selection ran, so run maxvol here and grade the bulk frames
+                n_fr_above = 0
+                for THIS_CASE in range(config.NO_CASES):
+                    n_fr, n_fr_above = variant_selections.select_frames_dopt(
+                        md_dir       = "CASE-" + str(THIS_CASE) + "_INDEP_0",
+                        n_frames     = config.DOPT_NFRAMES,
+                        inverse_path = "inverse_A_subset.npy",
+                        fm_setup     = "GEN_FF/fm_setup.in",
+                        component    = config.DO_COMPONENT,
+                        gamma_abs    = config.DOPT_GAMMA_ABS,
+                        gamma_min    = config.DOPT_GAMMA_MIN,
+                        rcond        = config.DOPT_RCOND,
+                        driver_dir   = config.DRIVER_DIR,
+                        job          = dict(job_executable=config.CHIMES_LSQ, job_nodes=str(config.DOPT_DESC_NODES),
+                                            job_ppn=str(config.DOPT_DESC_PPN), job_walltime=str(config.DOPT_DESC_TIME),
+                                            job_queue=config.DOPT_DESC_QUEUE, job_account=config.HPC_ACCOUNT,
+                                            job_system=config.HPC_SYSTEM, job_email=config.HPC_EMAIL,
+                                            job_modules=config.DOPT_DESC_MODULES, job_python=config.HPC_PYTHON,
+                                            maxvol_job_python=config.DOPT_MAXVOL_PYTHON,
+                                            maxvol_job_nodes=str(config.DOPT_MAXVOL_NODES),
+                                            maxvol_job_ppn=str(config.DOPT_MAXVOL_PPN),
+                                            maxvol_job_walltime=str(config.DOPT_MAXVOL_TIME),
+                                            maxvol_job_queue=config.DOPT_MAXVOL_QUEUE,
+                                            maxvol_job_modules=config.DOPT_MAXVOL_MODULES))
+                if (n_fr_above == 0 and getattr(config, 'DOPT_STOP_ON_EMPTY', True)
+                        and variant_selections.stop_allowed(config.NO_CASES, config.DOPT_STOP_MIN_MD_FRAC)):
+                    print("select_frames_dopt: no bulk frame reaches DOPT_GAMMA_MIN - frames-only D-opt AL converged.")
+                    gen_selections.finish_dopt_al_convergence(restart_controller, THIS_ALC, EMAIL_ADD, config.DRIVER_DIR)
+                    break
             
             if not restart_controller.CLEANSETUP_QM:
             

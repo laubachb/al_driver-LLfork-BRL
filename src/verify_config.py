@@ -19,15 +19,16 @@ def print_help():
     PARAM.append("ATOM_TYPES");                     VARTYP.append("str list");      DETAILS.append("List of atom types in system of interest , e.g. [\"C\", \"H\", \"O\", \"N\"]")
     PARAM.append("NO_CASES");                       VARTYP.append("int");           DETAILS.append("Number of different state points considered")
     PARAM.append("MOLANAL_SPECIES");                VARTYP.append("str list");      DETAILS.append("List of species to track in molanal output, e.g. [\"C1 O1 1(O-C)\", \"C1 O2 2(O-C)\"] ")
-    PARAM.append("STRS_STYLE");                     VARTYP.append("int");           DETAILS.append("ALC at which to start including stress tensors from ALC generated configrations ")
-    PARAM.append("USE_AL_STRS");                    VARTYP.append("str");           DETAILS.append("How stress tensors should be included in the fit, e.g. \"DIAG\" or \"ALL\"")
+    PARAM.append("USE_AL_STRS");                    VARTYP.append("int");           DETAILS.append("ALC at which to start including stress tensors from ALC generated configrations ")
+    PARAM.append("STRS_STYLE");                     VARTYP.append("str");           DETAILS.append("How stress tensors should be included in the fit, e.g. \"DIAG\" or \"ALL\"")
     PARAM.append("THIS_SMEAR");                     VARTYP.append("float");         DETAILS.append("Thermal smearing T in K; if \"None\", different values are used for each case, set in the ALL_BASE_FILES traj_list.dat")
     PARAM.append("DRIVER_DIR");                     VARTYP.append("str");           DETAILS.append("Path to the al_driver code")
     PARAM.append("WORKING_DIR");                    VARTYP.append("str");           DETAILS.append("Path to directory in which code is being run")
     PARAM.append("CHIMES_SRCDIR");                  VARTYP.append("str");           DETAILS.append("Path to directory containing the ChIMES_MD source code")
     PARAM.append("DO_HIERARCH");                    VARTYP.append("bool");          DETAILS.append("Is this a hierarchical fit (i.e., building on existing parameters?") 
     PARAM.append("HIERARCH_PARAM_FILES");           VARTYP.append("str list");      DETAILS.append("List of parameter files to build on, which chould be in ALL_BASE_FILES/HIERARCH_PARAMS")     
-    PARAM.append("HIERARCH_EXE");                   VARTYP.append("str");           DETAILS.append("Executable to use when subtracting existing parameter contributions")     
+    PARAM.append("HIERARCH_METHOD");                VARTYP.append("str");           DETAILS.append("MD method to use for subtracting existing parameter contributions - current options are CHIMES or LMP")     
+    PARAM.append("HIERARCH_EXE");                   VARTYP.append("str");           DETAILS.append("Executable to use when subtracting existing parameter contributions")         
     PARAM.append("FIT_CORRECTION");                 VARTYP.append("bool");          DETAILS.append("Is this ChIMES model being fit as a correction to another method?") 
     PARAM.append("CORRECTED_TYPE");                 VARTYP.append("str");           DETAILS.append("Method type being corrected. Currently only \"DFTB\" is supported")    
     PARAM.append("CORRECTED_TYPE_FILES");           VARTYP.append("str");           DETAILS.append("Files needed to run simulations/single points with the method to be corrected")    
@@ -40,8 +41,8 @@ def print_help():
     PARAM.append("HPC_EMAIL");                      VARTYP.append("bool");          DETAILS.append("Controls whether driver status updates are e-mailed to user")
     PARAM.append("ALC0_FILES");                     VARTYP.append("str");           DETAILS.append("Path to base files required by the driver (e.g. ChIMES input files, VASP, input files, etc.)")
     PARAM.append("CHIMES_LSQ");                     VARTYP.append("str");           DETAILS.append("ChIMES_lsq executable absolute path (e.g. CHIMES_SRCDIR + \"chimes_lsq\")")
-    PARAM.append("CHIMES_SOLVER");                  VARTYP.append("str");           DETAILS.append("lsq2.py executable absolute path (e.g. CHIMES_SRCDIR + \"lsq2.py\")")
-    PARAM.append("CHIMES_POSTPRC");                 VARTYP.append("str");           DETAILS.append("post_proc_lsq2.py executable absolute path (e.g. CHIMES_SRCDIR + \"post_proc_lsq2.py\")")
+    PARAM.append("CHIMES_SOLVER");                  VARTYP.append("str");           DETAILS.append("lsq2.py executable absolute path (e.g. CHIMES_SRCDIR + \"../build/chimes_lsq.py\")")
+    PARAM.append("CHIMES_POSTPRC");                 VARTYP.append("str");           DETAILS.append("post_proc_chimes_lsq.py executable absolute path (e.g. CHIMES_SRCDIR + \"../build/post_proc_chimes_lsq.py\")")
     PARAM.append("N_HYPER_SETS");                   VARTYP.append("int");           DETAILS.append("Number of unique fm_setup.in files; allows fitting, e.g., multiple overlapping models to the same data")
     PARAM.append("WEIGHTS_SET_ALC_0");              VARTYP.append("bool");          DETAILS.append("Should ALC-0 (or 1 if no clustering) weights be read directly from a user specified file? ")
     PARAM.append("WEIGHTS_ALC_0");                  VARTYP.append("str");           DETAILS.append("Set if WEIGHTS_SET_ALC_0 is true; path to user specified ALC-0 (or ALC-1) weights ")
@@ -53,6 +54,7 @@ def print_help():
     PARAM.append("REGRESS_ALG");                    VARTYP.append("str");           DETAILS.append("Regression algorithm to use for fitting; only \"lassolars\" supported for now")
     PARAM.append("REGRESS_NRM");                    VARTYP.append("bool");          DETAILS.append("Controls whether A-matrix is normalized prior to solution")
     PARAM.append("REGRESS_VAR");                    VARTYP.append("bool");          DETAILS.append("Regression regularization variable")
+    PARAM.append("CHIMES_LSQ_MODULES");             VARTYP.append("str");           DETAILS.append("System-specific modules needed to run ChIMES-LSQ jobs")
     PARAM.append("CHIMES_BUILD_NODES");             VARTYP.append("int");           DETAILS.append("Number of nodes to use when running chimes_lsq")
     PARAM.append("CHIMES_BUILD_QUEUE");             VARTYP.append("int");           DETAILS.append("Queue to submit chimes_lsq job to")
     PARAM.append("CHIMES_BUILD_TIME");              VARTYP.append("str");           DETAILS.append("Walltime for chimes_lsq job (e.g. \"04:00:00\")")
@@ -62,12 +64,17 @@ def print_help():
     PARAM.append("CHIMES_SOLVE_TIME");              VARTYP.append("str");           DETAILS.append("Walltime for lsq2.py/DLARS (lassolars) job (e.g. \"04:00:00\")")
     PARAM.append("MD_STYLE");                       VARTYP.append("str");           DETAILS.append("Should MD simulations be run as ChIMES-only (\"CHIMES\") or DFTB+ChIMES (\"DFTB\")?")    
     PARAM.append("MOLANAL");                        VARTYP.append("str");           DETAILS.append("Absolute path to the molanal src directory")
+    PARAM.append("RUN_MOLANAL");                    VARTYP.append("bool");          DETAILS.append("Determines if MOLANAL is ran")
     PARAM.append("MDFILES");                        VARTYP.append("str");           DETAILS.append("Absolute path to MD input files like case-0.indep-0.run_md.in (e.g. WORKING_DIR + \"ALL_BASE_FILES/CHIMESMD_FILES\")")
+    PARAM.append("MD_MODULES");                     VARTYP.append("str");           DETAILS.append("System-specific modules needed to run MD")
+    PARAM.append("MD_MPI");                         VARTYP.append("str");           DETAILS.append("MPI-compatible MD exectuable absolute path (either path to \"lmp_mpi_chimes\" or \"chimes_md-mpi\")  ) ")
     PARAM.append("MD_NODES");                       VARTYP.append("int");           DETAILS.append("Number of nodes to use when running md simulations")
     PARAM.append("MD_QUEUE");                       VARTYP.append("str");           DETAILS.append("Queue to submit md simulations to to")
+    PARAM.append("MD_SER");                         VARTYP.append("str");           DETAILS.append("Serial MD executable absolute path (either LAMMPS path or CHIMES_MD_SER)")
     PARAM.append("MD_TIME");                        VARTYP.append("str");           DETAILS.append("Walltime for md simulations (e.g. \"04:00:00\")")
     PARAM.append("DFTB_MD_SER");                    VARTYP.append("str");           DETAILS.append("DFTBplus executable absolute path")
     PARAM.append("CHIMES_MD_SER");                  VARTYP.append("str");           DETAILS.append("Serial ChIMES_md executable absolute path (e.g. CHIMES_SRCDIR + \"chimes_md-serial\")")
+    PARAM.append("CHIMES_MD_MODULES");              VARTYP.append("str");           DETAILS.append("System-specific modules needed to run ChIMES MD jobs")
     PARAM.append("CHIMES_MD_MPI");                  VARTYP.append("str");           DETAILS.append("MPI-compatible ChIMES_md exectuable absolute path (e.g. CHIMES_SRCDIR + \"chimes_md-mpi\")")    
     PARAM.append("CHIMES_PEN_PREFAC");              VARTYP.append("float");         DETAILS.append("ChIMES penalty function prefactor")
     PARAM.append("CHIMES_PEN_DIST");                VARTYP.append("float");         DETAILS.append("ChIMES pentalty function kick-in distance")
@@ -80,6 +87,35 @@ def print_help():
     PARAM.append("MEM_CYCL");                       VARTYP.append("int");           DETAILS.append("Number of MC cycles to use during cluster selection")
     PARAM.append("MEM_NSEL");                       VARTYP.append("int");           DETAILS.append("Number of clusters to select")
     PARAM.append("MEM_ECUT");                       VARTYP.append("float");         DETAILS.append("Maximum ChIMES \"dumb\" energy cutoff for cluster selection")
+    PARAM.append("CLUSTER_SELECTION");              VARTYP.append("str");           DETAILS.append("How molecular clusters are chosen for QM labeling: NONE (bulk frames only), MC (energy histogram), RANDOM, DOPT (global D-optimal grade), DOPT_LOCAL (grade against the basis of the candidate's own descriptor-space group), QBC (committee disagreement). When set, overrides DO_CLUSTER / DO_DOPT / DO_QBC")
+    PARAM.append("FRAME_SELECTION");                VARTYP.append("str");           DETAILS.append("How bulk MD frames are chosen for QM labeling: STRIDE (evenly spaced, default) or DOPT (largest D-optimal grade). When set, overrides DOPT_FRAMES")
+    PARAM.append("DOPT_NFRAMES");                   VARTYP.append("int");           DETAILS.append("Number of bulk frames labeled per cycle when FRAME_SELECTION is DOPT (default: 20)")
+    PARAM.append("DOPT_GAMMA_ABS");                 VARTYP.append("bool");          DETAILS.append("If true, grade with max |a.A^-1| (the standard extrapolation grade); if false, the signed maximum (default: False)")
+    PARAM.append("DOPT_STOP_MIN_MD_FRAC");          VARTYP.append("float");         DETAILS.append("Do not declare convergence from an empty selection unless the MD ran at least this fraction of its steps (default: 0.0 = no check)")
+    PARAM.append("DOPT_LOCAL_K");                   VARTYP.append("int");           DETAILS.append("Number of descriptor-space groups for CLUSTER_SELECTION = DOPT_LOCAL (default: 6)")
+    PARAM.append("DOPT_LOCAL_PCA");                 VARTYP.append("int");           DETAILS.append("Principal components used to group the training atoms for DOPT_LOCAL (default: 20)")
+    PARAM.append("DOPT_LOCAL_SEED");                VARTYP.append("int");           DETAILS.append("Random state of the DOPT_LOCAL grouping (default: 42)")
+    PARAM.append("QBC_K");                          VARTYP.append("int");           DETAILS.append("Committee size for CLUSTER_SELECTION = QBC (default: 8)")
+    PARAM.append("QBC_THRESH");                     VARTYP.append("float");         DETAILS.append("QBC: select clusters whose committee force disagreement is at least this multiple of the training force RMSE (default: 1.0)")
+    PARAM.append("QBC_RIDGE");                      VARTYP.append("float");         DETAILS.append("QBC: ridge parameter of the committee fits (default: 1.0e-6)")
+    PARAM.append("DO_DOPT");                        VARTYP.append("bool");          DETAILS.append("If true (and DO_CLUSTER is true), use D-optimality (maxvol) for cluster downselection instead of MC energy histogram; skips ChIMES dumb-energy calculation")
+    PARAM.append("DOPT_GAMMA_MIN");                 VARTYP.append("float");         DETAILS.append("Lower gamma threshold for D-optimality cluster selection (default: 3.0)")
+    PARAM.append("DOPT_GAMMA_MAX");                 VARTYP.append("float");         DETAILS.append("Upper gamma threshold for D-optimality cluster selection (default: 10.0)")
+    PARAM.append("DOPT_STOP_ON_EMPTY");             VARTYP.append("bool");          DETAILS.append("If true, stop active learning when D-opt selects zero clusters above the gamma threshold (default: True)")
+    PARAM.append("DO_COMPONENT");                    VARTYP.append("bool");          DETAILS.append("If true (and DO_DOPT is true), keep each force component row (fx, fy, fz) as its own row in the pseudo A matrix instead of hstacking the three into one per-atom row before maxvol (default: False)")
+    PARAM.append("DOPT_RCOND");                      VARTYP.append("float");         DETAILS.append("Relative singular-value cutoff for the pseudo-inverse (pinv) of the D-optimal submatrix; guards against near-singular/rank-deficient inverses. 0 recovers inv-like behavior (default: 1.0e-12)")
+    PARAM.append("DOPT_DESC_NODES");                 VARTYP.append("int");           DETAILS.append("Number of nodes for the D-opt descriptor chimes_lsq Slurm job (default: CHIMES_BUILD_NODES)")
+    PARAM.append("DOPT_DESC_PPN");                   VARTYP.append("int");           DETAILS.append("Processors per node for the D-opt descriptor chimes_lsq Slurm job (default: HPC_PPN)")
+    PARAM.append("DOPT_DESC_TIME");                  VARTYP.append("str");           DETAILS.append("Walltime for the D-opt descriptor chimes_lsq Slurm job (default: CHIMES_BUILD_TIME)")
+    PARAM.append("DOPT_DESC_QUEUE");                 VARTYP.append("str");           DETAILS.append("Queue for the D-opt descriptor chimes_lsq Slurm job (default: CHIMES_BUILD_QUEUE)")
+    PARAM.append("DOPT_DESC_MODULES");               VARTYP.append("str");           DETAILS.append("Modules for the D-opt descriptor chimes_lsq Slurm job (default: CHIMES_LSQ_MODULES)")
+    PARAM.append("DOPT_MAXVOL_NODES");               VARTYP.append("int");           DETAILS.append("Number of nodes for the D-opt maxvol Slurm job (default: CHIMES_BUILD_NODES)")
+    PARAM.append("DOPT_MAXVOL_PPN");                 VARTYP.append("int");           DETAILS.append("Processors per node for the D-opt maxvol Slurm job (default: HPC_PPN)")
+    PARAM.append("DOPT_MAXVOL_TIME");                VARTYP.append("str");           DETAILS.append("Walltime for the D-opt maxvol Slurm job (default: CHIMES_BUILD_TIME)")
+    PARAM.append("DOPT_MAXVOL_QUEUE");               VARTYP.append("str");           DETAILS.append("Queue for the D-opt maxvol Slurm job (default: CHIMES_BUILD_QUEUE)")
+    PARAM.append("DOPT_MAXVOL_MODULES");             VARTYP.append("str");           DETAILS.append("Modules for the D-opt maxvol Slurm job (default: CHIMES_LSQ_MODULES). Prefer DOPT_MAXVOL_PYTHON over modules for conda/maxvolpy.")
+    PARAM.append("DOPT_MAXVOL_MEM");                 VARTYP.append("str");           DETAILS.append("Memory (GB) for the D-opt maxvol Slurm job; used on UM-ARC via --mem-per-cpu (default: empty / unused)")
+    PARAM.append("DOPT_MAXVOL_PYTHON");              VARTYP.append("str");           DETAILS.append("Python executable for the D-opt maxvol Slurm job only (must provide numpy + maxvolpy), e.g. path to a conda env's python. Does not change HPC_PYTHON used by the rest of ALD (default: HPC_PYTHON)")
     PARAM.append("CALC_REPO_ENER_CENT_QUEUE");      VARTYP.append("str");           DETAILS.append("Queue to submit cluster ChIMES \"dumb\" energy calculations for central repository clusters to")
     PARAM.append("CALC_REPO_ENER_CENT_TIME");       VARTYP.append("str");           DETAILS.append("Walltime for ChIMES \"dumb\" energy calculations for central repository clusters")
     PARAM.append("CALC_REPO_ENER_QUEUE");           VARTYP.append("str");           DETAILS.append("Queue to submit cluster ChIMES \"dumb\" energy calculations for candidate clusters to")
@@ -88,19 +124,26 @@ def print_help():
     PARAM.append("IGAS_QM_METHOD");                 VARTYP.append("str");           DETAILS.append("Specifies which nominal QM code to use for gas configurations; options are \"VASP\", \"DFTB+\", and \"Gaussian\"")
     PARAM.append("QM_FILES");                       VARTYP.append("str");           DETAILS.append("Absolute path to QM input files")
     PARAM.append("VASP_POSTPRC");                   VARTYP.append("str");           DETAILS.append("Absolute path to vasp2yzf.py ")
+    PARAM.append("VASP_MEM");                       VARTYP.append("str");           DETAILS.append("Memory requirements for running VASP jobs")
+    PARAM.append("VASP_MODULES");                   VARTYP.append("str");           DETAILS.append("System-specific modules needed to run VASP jobs")
     PARAM.append("VASP_NODES");                     VARTYP.append("int list");      DETAILS.append("Number of nodes to use for VASP jobs")
     PARAM.append("VASP_PPN");                       VARTYP.append("int");           DETAILS.append("Number of processors to use per node for VASP jobs")
     PARAM.append("VASP_TIME");                      VARTYP.append("str");           DETAILS.append("Walltime for VASP calculations, e.g. \"04:00:00\"")
     PARAM.append("VASP_QUEUE");                     VARTYP.append("str");           DETAILS.append("Queue to submit VASP jobs to")
     PARAM.append("VASP_EXE");                       VARTYP.append("str");           DETAILS.append("Absolute path to VASP executable")
     PARAM.append("DFTB_FILES");                     VARTYP.append("str");           DETAILS.append("Absolute path to DFTB+ input file ")
-    PARAM.append("DFTB_POSTPRC");                   VARTYP.append("str");           DETAILS.append("Absolute path to dftb+2yzf.py ")
+    PARAM.append("DFTB_POSTPRC");                   VARTYP.append("str");           DETAILS.append("Absolute path to dftgen_to_xyz.py ")
+    PARAM.append("DFTB_MEM");                       VARTYP.append("str");           DETAILS.append("Memory requirements for running DFTB+ jobs")
+    PARAM.append("DFTB_MODULES");                   VARTYP.append("str");           DETAILS.append("System-specific modules needed to run DFTB+ jobs")
     PARAM.append("DFTB_NODES");                     VARTYP.append("int");           DETAILS.append("Number of nodes to use for DFTB+ jobs")
     PARAM.append("DFTB_PPN");                       VARTYP.append("int");           DETAILS.append("Number of processors to use per node for DFTB+ jobs")
     PARAM.append("DFTB_TIME");                      VARTYP.append("str");           DETAILS.append("Walltime for DFTB+ calculations, e.g. \"04:00:00\"")
     PARAM.append("DFTB_QUEUE");                     VARTYP.append("str");           DETAILS.append("Queue to submit DFTB+ jobs to")
     PARAM.append("DFTB_EXE");                       VARTYP.append("str");           DETAILS.append("Absolute path to DFTB+ executable")
+    PARAM.append("CP2K_MEM");                       VARTYP.append("str");           DETAILS.append("Memory requirements for running CP2K jobs")
+    PARAM.append("CP2K_MODULES");                   VARTYP.append("str");           DETAILS.append("System-specific modules needed to run CP2K jobs")
     PARAM.append("CP2K_NODES");                     VARTYP.append("int list");      DETAILS.append("Number of nodes to use for CP2K jobs")
+    PARAM.append("CP2K_POSTPRC");                   VARTYP.append("str");           DETAILS.append("Absolute path to cp2k_to_xyz.py ")
     PARAM.append("CP2K_PPN");                       VARTYP.append("int");           DETAILS.append("Number of procs per node to use for CP2K jobs")
     PARAM.append("CP2K_TIME");                      VARTYP.append("str");           DETAILS.append("Walltime for CP2K calculations, e.g. \"04:00:00\"")
     PARAM.append("CP2K_QUEUE");                     VARTYP.append("str");           DETAILS.append("Queue to submit CP2K jobs to")
@@ -111,18 +154,22 @@ def print_help():
     PARAM.append("GAUS_TIME");                      VARTYP.append("str");           DETAILS.append("Walltime for Gaussian calculations, e.g. \"04:00:00\"")
     PARAM.append("GAUS_QUEUE");                     VARTYP.append("str");           DETAILS.append("Queue to submit Gaussian jobs to")
     PARAM.append("GAUS_EXE");                       VARTYP.append("str");           DETAILS.append("Absolute path to Gaussian executable")
+    PARAM.append("GAUS_MEM");                       VARTYP.append("str");           DETAILS.append("Memory requirements for running Gaussian jobs")
     PARAM.append("GAUS_SCR");                       VARTYP.append("str");           DETAILS.append("Absolute path to Gaussian scratch directory")
     PARAM.append("GAUS_REF");                       VARTYP.append("str");           DETAILS.append("Name of file containing single atom energies from Gaussian and target planewave method")
-    PARAM.append("LMP_FILES");                     VARTYP.append("int");           DETAILS.append("Path to input files if using it as a refernce (\"QM\") method")
-    PARAM.append("LMP_NODES");                     VARTYP.append("int");           DETAILS.append("Number of nodes to use for LAMMPS jobs")
-    PARAM.append("LMP_POSTPRC");                   VARTYP.append("str");           DETAILS.append("Path to lmp2xyz.py")
-    PARAM.append("LMP_PPN");                       VARTYP.append("int");           DETAILS.append("Number of procs per node to use for LAMMPS jobs")
-    PARAM.append("LMP_TIME");                      VARTYP.append("str");           DETAILS.append("Walltime for LAMMPS calculations, e.g. \"04:00:00\"")
-    PARAM.append("LMP_QUEUE");                     VARTYP.append("str");           DETAILS.append("Queue to submit LAMMPS jobs to")
-    PARAM.append("LMP_EXE");                       VARTYP.append("str");           DETAILS.append("Absolute path to LAMMPS executable")
-    PARAM.append("LMP_MODULE");                    VARTYP.append("str");           DETAILS.append("System-specific modules needed to run LAMMPS")
-    PARAM.append("LMP_DATADIR");                   VARTYP.append("str");           DETAILS.append("Absolute path to CP2K scratch (\"data\") directory")
-
+    PARAM.append("LMP_FILES");                      VARTYP.append("int");           DETAILS.append("Path to input files if using it as a refernce (\"QM\") method")
+    PARAM.append("LMP_NODES");                      VARTYP.append("int");           DETAILS.append("Number of nodes to use for LAMMPS jobs")
+    PARAM.append("LMP_POSTPRC");                    VARTYP.append("str");           DETAILS.append("Path to lmp_to_xyz.py")
+    PARAM.append("LMP_PPN");                        VARTYP.append("int");           DETAILS.append("Number of procs per node to use for LAMMPS jobs")
+    PARAM.append("LMP_TIME");                       VARTYP.append("str");           DETAILS.append("Walltime for LAMMPS calculations, e.g. \"04:00:00\"")
+    PARAM.append("LMP_QUEUE");                      VARTYP.append("str");           DETAILS.append("Queue to submit LAMMPS jobs to")
+    PARAM.append("LMP_EXE");                        VARTYP.append("str");           DETAILS.append("Absolute path to LAMMPS executable")
+    PARAM.append("LMP_MODULES");                    VARTYP.append("str");           DETAILS.append("System-specific modules needed to run LAMMPS")
+    PARAM.append("LMP_DATADIR");                    VARTYP.append("str");           DETAILS.append("Absolute path to CP2K scratch (\"data\") directory")
+    PARAM.append("LMP_EXE");                        VARTYP.append("str");           DETAILS.append("Absolute path to LAMMPS executable")
+    PARAM.append("LMP_MEM");                        VARTYP.append("str");           DETAILS.append("Memory requirements for running LAMMPS jobs")
+    PARAM.append("LMP_UNITS");                      VARTYP.append("str");           DETAILS.append("Units LAMMPS input/output is expected to be")
+   
 
     print("Help info: ")
     print("Run with, e.g.: unbuffer python /path/to/al_driver/main.py 0 1 2 | tee driver.log")
@@ -684,7 +731,67 @@ def check_LMP(user_config):
         else:
             user_config.LMP_EXE = None    
     
+CLUSTER_SELECTION_METHODS = ("NONE", "MC", "RANDOM", "DOPT", "DOPT_LOCAL", "QBC")
+FRAME_SELECTION_METHODS   = ("STRIDE", "DOPT")
+
+
+def apply_selection_methods(user_config):
+    """
+    Translate the two selection keywords into the individual switches the driver reads.
+
+    CLUSTER_SELECTION : how the molecular clusters sent to the QM code are chosen
+        "NONE"        no clusters, bulk MD frames only                   (DO_CLUSTER = False)
+        "MC"          Monte Carlo flattening of the ChIMES energy histogram, MEM_NSEL per cycle
+        "RANDOM"      MEM_NSEL clusters drawn at random                   (MC with MEM_CYCL = 0)
+        "DOPT"        D-optimal extrapolation grade against one MaxVol basis of the training set
+        "DOPT_LOCAL"  D-optimal grade against the MaxVol basis of the candidate's own descriptor-space
+                      group (DOPT_LOCAL_K groups, 6 if not set)
+        "QBC"         query by committee: force disagreement of a bootstrap committee
+    FRAME_SELECTION : how the bulk MD frames sent to the QM code are chosen
+        "STRIDE"      evenly spaced along the trajectory (default)
+        "DOPT"        the DOPT_NFRAMES frames with the largest D-optimal grade
+
+    Configs that do not set CLUSTER_SELECTION / FRAME_SELECTION are left untouched, so the older switches
+    (DO_CLUSTER, DO_DOPT, DO_QBC, DOPT_FRAMES, DOPT_LOCAL_K, MEM_CYCL) keep working. When a keyword is
+    set it takes precedence over those switches.
+    """
+    def _set(name, value):
+        if hasattr(user_config, name) and getattr(user_config, name) != value:
+            print("WARNING: config.{} = {} is overridden to {} by the selection keywords".format(
+                name, getattr(user_config, name), value))
+        setattr(user_config, name, value)
+
+    frames = None
+    if hasattr(user_config, "FRAME_SELECTION"):
+        frames = str(user_config.FRAME_SELECTION).upper()
+        if frames not in FRAME_SELECTION_METHODS:
+            print("ERROR: config.FRAME_SELECTION must be one of", FRAME_SELECTION_METHODS)
+            exit()
+        _set("DOPT_FRAMES", frames == "DOPT")
+
+    if hasattr(user_config, "CLUSTER_SELECTION"):
+        method = str(user_config.CLUSTER_SELECTION).upper()
+        if method not in CLUSTER_SELECTION_METHODS:
+            print("ERROR: config.CLUSTER_SELECTION must be one of", CLUSTER_SELECTION_METHODS)
+            exit()
+        _set("DO_CLUSTER", method != "NONE")
+        # frames-only D-opt needs the D-opt machinery even though no clusters are selected
+        _set("DO_DOPT", method in ("DOPT", "DOPT_LOCAL") or (method == "NONE" and frames == "DOPT"))
+        _set("DO_QBC", method == "QBC")
+        if method == "RANDOM":
+            _set("MEM_CYCL", 0)
+        if method == "DOPT_LOCAL":
+            if int(getattr(user_config, "DOPT_LOCAL_K", 0)) < 2:
+                user_config.DOPT_LOCAL_K = 6
+        else:
+            _set("DOPT_LOCAL_K", 0)
+        print("Selection: clusters by {}, bulk frames by {}".format(method, frames or "STRIDE"))
+
+
 def verify(user_config):
+
+    apply_selection_methods(user_config)
+
 
     """
     
@@ -740,24 +847,6 @@ def verify(user_config):
         exit()    
     else:    
         user_config.NO_CASES = int(user_config.NO_CASES)
-        
-
-    if not hasattr(user_config,'MOLANAL_SPECIES'):
-
-        # Species to track/plot from molanal... only used for post-processing
-        # MOLANAL_SPECIES
-        #MOLANAL_SPECIES = ["C1 O1 1(O-C)",
-            #               "C1 O2 2(O-C)",
-            #               "N2 1(N-N)",
-            #               "N1 O1 1(O-N)",
-            #               "N2 O1 1(N-N) 1(O-N)",
-            #               "O2 1(O-O)"]#
-
-        print("WARNING: Option config.MOLANAL_SPECIES was not set")
-        print("         Will use:")
-        print("\t",user_config.MOLANAL_SPECIES)
-        
-        user_config.MOLANAL_SPECIES = user_config.MOLANAL_SPECIES
 
     if not hasattr(user_config,'USE_AL_STRS'):
 
@@ -832,6 +921,8 @@ def verify(user_config):
         
         user_config.DO_HIERARCH = False
         user_config.HIERARCH_PARAM_FILES = []
+        user_config.HIERARCH_EXE = None
+        user_config.HIERARCH_METHOD = None
     
     if user_config.DO_HIERARCH:
         
@@ -839,17 +930,11 @@ def verify(user_config):
 
             # Determines whether to build on existing parameter files
             
-            if user_config.DO_HIERARCH:
+            print("ERROR: Option config.DO_HIERARCH was set to \"True\", but")
+            print("config.HIERARCH_PARAM_FILES not specified")
             
-                print("ERROR: Option config.DO_HIERARCH was set to \"True\", but")
-                print("config.HIERARCH_PARAM_FILES not specified")
-            
-                exit()
-                
-            print("Warning: Option config.HIERARCH_PARAM_FILES was not set")
-            print("         Will use []")            
-                
-            user_config.HIERARCH_PARAM_FILES = []
+            exit()
+
         else:
             for i in range(len(user_config.HIERARCH_PARAM_FILES)):
                 user_config.HIERARCH_PARAM_FILES[i] = user_config.WORKING_DIR + "ALL_BASE_FILES/HIERARCH_PARAMS/" + user_config.HIERARCH_PARAM_FILES[i]
@@ -857,17 +942,24 @@ def verify(user_config):
             print("WARNING: config.HIERARCH_PARAM_FILES special cutoffs must") 
             print("         be specified with \"SPECIFIC\" and not \"ALL\"")
             
+        if not hasattr(user_config,'HIERARCH_METHOD'):
+
+            # Determines which MD method is used for HIERARCH interaction remoal
+            
+            print("WARNING: config.HIERARCH_METHOD was not set") 
+            print("         Will use config.MD_STYLE")            
+            
+            user_config.HIERARCH_METHOD = None 
+
         if not hasattr(user_config,'HIERARCH_EXE'):
 
             # Determines whether to build on existing parameter files
             
             if user_config.DO_HIERARCH:
             
-                print("ERROR: Option config.DO_HIERARCH was set to \"True\", but")
-                print("config.HIERARCH_EXE not specified")
+                print("Warning: Option config.DO_HIERARCH was set to \"True\", but")
+                print("         config.HIERARCH_EXE not specified. Will attempt to use MD_MPI or MD_SER")
             
-                exit()
-            else:
                 user_config.HIERARCH_EXE = None                
 
 
@@ -888,10 +980,9 @@ def verify(user_config):
 
         # HPC Charge bank/account
 
-        print("WARNING: Option config.HPC_ACCOUNT was not set")
-        print("         Will use pbronze")    
-        
-        user_config.HPC_ACCOUNT = "pbronze"    
+        print("ERROR: Option config.HPC_ACCOUNT was not set!")
+        print("       Exiting")    
+        exit()   
         
     if not hasattr(user_config,'HPC_SYSTEM'):
 
@@ -1034,7 +1125,7 @@ def verify(user_config):
         print("WARNING: Option config.CHIMES_LSQ was not set")
         print("         Will use config.CHIMES_SRCDIR + \"chimes_lsq\"")
         
-        user_config.CHIMES_LSQ    = user_config.CHIMES_SRCDIR + "chimes_lsq"
+        user_config.CHIMES_LSQ    = user_config.CHIMES_SRCDIR + "../build/chimes_lsq"
         
     if not hasattr(user_config,'CHIMES_LSQ_MODULES'):
     
@@ -1052,9 +1143,9 @@ def verify(user_config):
         # Location of lsq2.py script
 
         print("WARNING: Option config.CHIMES_SOLVER was not set")
-        print("         Will use config.CHIMES_SRCDIR + \"lsq2.py\"")
+        print("         Will use config.CHIMES_SRCDIR + \"/build/chimes_lsq.py\"")
         
-        user_config.CHIMES_SOLVER = user_config.CHIMES_SRCDIR + "lsq2.py"
+        user_config.CHIMES_SOLVER = user_config.CHIMES_SRCDIR + "../build/chimes_lsq.py"
         
     if not hasattr(user_config,'CHIMES_POSTPRC'):
 
@@ -1262,9 +1353,9 @@ def verify(user_config):
 
         # Simulation method, i.e. ChIMES MD or DFTBplus+ChIMES
 
-        print("ERROR: Simulation mode not specified!")
-        print("         config.MD_STYLE must be set to \"CHIMES\" or \"DFTB\"")
-        exit()
+        print("Warning: Simulation mode not specified")
+        print("         config.MD_STYLE was set to \"CHIMES\" options are: \"CHIMES\", \"LMP\", or \"DFTB\"")
+        user_config.MD_STYLE = "CHIMES"
     else:
         print("Will run simulations using method: ", user_config.MD_STYLE)
     
@@ -1283,7 +1374,7 @@ def verify(user_config):
         print("WARNING: Option config.CHIMES_MD_SER was not set")
         print("         Will use config.CHIMES_SRCDIR + \"chimes_md-serial\"")
         
-        user_config.CHIMES_MD_SER = user_config.CHIMES_SRCDIR + "chimes_md-serial"        
+        user_config.CHIMES_MD_SER = user_config.CHIMES_SRCDIR + "/../build/chimes_md-serial"        
     
     if user_config.MD_STYLE == "CHIMES":
         
@@ -1294,43 +1385,53 @@ def verify(user_config):
             print("WARNING: Option config.CHIMES_MD_MPI was not set")
             print("         Will use config.CHIMES_SRCDIR + \"chimes_md-mpi\"")
         
-            user_config.CHIMES_MD_MPI = user_config.CHIMES_SRCDIR + "chimes_md-mpi"
+            user_config.CHIMES_MD_MPI = user_config.CHIMES_SRCDIR + "/../build/chimes_md-mpi"
 
-    elif user_config.MD_STYLE == "DFTB":
-    
-        if not hasattr(user_config,'DFTB_MD_SER'):
-
-            # Path to chimes_md executable
-
-            print("ERROR: Option config.DFTB_MD_SER was not set")
-            print("       Must be set as path to serial DFTBplus executable")
+    else:
+    	if not hasattr(user_config,'MD_MPI'):
+            print("ERROR: Option config.MD_MPI was not set")
+            exit(0)
             
-        
-        else:
-        
-            user_config.CHIMES_MD_MPI = user_config.DFTB_MD_SER
+    	if not hasattr(user_config,'MD_SER'): 
+            print("WARNING: Option config.MD_SER was not set")
+            print("         Attempting to set equal to config.MD_MPI")
             
-    elif user_config.MD_STYLE == "LMP":
-    
-        if not hasattr(user_config,'LMP_MD_SER'):
-
-            # Path to chimes_md executable
-
-            print("ERROR: Option config.DFTB_MD_SER was not set")
-            print("       Must be set as path to serial DFTBplus executable")
+            user_config.MD_SER = user_config.MD_MPI
             
+    	user_config.CHIMES_MD_MPI = None
+    	user_config.CHIMES_MD_SER = None
         
-        else:
-        
-            user_config.CHIMES_MD_MPI = None           
+    if not hasattr(user_config,'RUN_MOLANAL'):
+
+        # If molanal post process script should be run
+        user_config.RUN_MOLANAL = True
+        print("WARNING: If MOLANAL path is defined, MOLANAL will be ran")
+        print("         RUN_MOLANAL set to True")
         
     if not hasattr(user_config,'MOLANAL'):
 
         # Path to molanal executable
-
-        print("Error: Option config.MOLANAL was not set")
-        print("       Acceptable settings are of the form of an absolute path (Unix)")
+        user_config.RUN_MOLANAL = False
+        user_config.MOLANAL = ""
+        print("WARNING: MOLANAL will not be ran.")
+        print("         RUN_MOLANAL set to False")
+    
+    if not hasattr(user_config,'MOLANAL_SPECIES'):
         
+        # Species to track/plot from molanal... only used for post-processing
+        # MOLANAL_SPECIES
+        #MOLANAL_SPECIES = ["C1 O1 1(O-C)",
+            #               "C1 O2 2(O-C)",
+            #               "N2 1(N-N)",
+            #               "N1 O1 1(O-N)",
+            #               "N2 O1 1(N-N) 1(O-N)",
+            #               "O2 1(O-O)"]#
+            
+        if user_config.RUN_MOLANAL:
+            print("WARNING: Option config.MOLANAL_SPECIES was not set")
+            print("         Will set to no species.")
+        
+        user_config.MOLANAL_SPECIES = [""]
     
         
     if not hasattr(user_config,'MDFILES'):
@@ -1500,7 +1601,136 @@ def verify(user_config):
             print("         Will use a value of 100.0")
 
             user_config.MEM_ECUT = 100.0        
-            
+
+        if not hasattr(user_config,'DO_DOPT'):
+
+            # Use D-optimality (maxvol) for cluster downselection instead of MC energy histogram?
+
+            print("WARNING: Option config.DO_DOPT was not set")
+            print("         Will use a value of False (MC energy-histogram selection)")
+
+            user_config.DO_DOPT = False
+
+        # --- options of the additional selection methods (inert at their defaults) ---
+        for name, default in (("DOPT_GAMMA_ABS", False), ("DOPT_FRAMES", False), ("DOPT_NFRAMES", 20),
+                              ("DOPT_STOP_MIN_MD_FRAC", 0.0),
+                              ("DOPT_LOCAL_K", 0), ("DOPT_LOCAL_PCA", 20), ("DOPT_LOCAL_SEED", 42),
+                              ("DO_QBC", False), ("QBC_K", 8), ("QBC_THRESH", 1.0), ("QBC_RIDGE", 1.0e-6)):
+            if not hasattr(user_config, name):
+                print("WARNING: Option config.{} was not set; using {}".format(name, default))
+                setattr(user_config, name, default)
+        if user_config.DO_DOPT or user_config.DO_QBC:
+
+            if not hasattr(user_config,'DOPT_GAMMA_MIN'):
+
+                # Lower gamma bound for D-optimality cluster selection
+
+                print("WARNING: Option config.DOPT_GAMMA_MIN was not set")
+                print("         Will use a value of 3.0")
+
+                user_config.DOPT_GAMMA_MIN = 3.0
+
+            if not hasattr(user_config,'DOPT_GAMMA_MAX'):
+
+                # Upper gamma bound for D-optimality cluster selection
+
+                print("WARNING: Option config.DOPT_GAMMA_MAX was not set")
+                print("         Will use a value of 10.0")
+
+                user_config.DOPT_GAMMA_MAX = 10.0
+
+            if not hasattr(user_config,'DOPT_STOP_ON_EMPTY'):
+
+                print("WARNING: Option config.DOPT_STOP_ON_EMPTY was not set")
+                print("         Will use a value of True")
+
+                user_config.DOPT_STOP_ON_EMPTY = True
+
+            if not hasattr(user_config,'DO_COMPONENT'):
+
+                # Keep fx/fy/fz as separate rows in the pseudo A matrix instead of
+                # hstacking them into one per-atom row before maxvol?
+
+                print("WARNING: Option config.DO_COMPONENT was not set")
+                print("         Will use a value of False (hstack fx/fy/fz per atom)")
+
+                user_config.DO_COMPONENT = False
+
+            if not hasattr(user_config,'DOPT_RCOND'):
+
+                # Relative singular-value cutoff for the pseudo-inverse of the
+                # D-optimal submatrix (numerical-stability guard).
+
+                print("WARNING: Option config.DOPT_RCOND was not set")
+                print("         Will use a value of 1.0e-12")
+
+                user_config.DOPT_RCOND = 1.0e-12
+
+            # Descriptor chimes_lsq job resources (defaults mirror CHIMES_BUILD_*)
+            if not hasattr(user_config,'DOPT_DESC_NODES'):
+                print("WARNING: Option config.DOPT_DESC_NODES was not set")
+                print("         Will use config.CHIMES_BUILD_NODES")
+                user_config.DOPT_DESC_NODES = user_config.CHIMES_BUILD_NODES
+
+            if not hasattr(user_config,'DOPT_DESC_PPN'):
+                print("WARNING: Option config.DOPT_DESC_PPN was not set")
+                print("         Will use config.HPC_PPN")
+                user_config.DOPT_DESC_PPN = user_config.HPC_PPN
+
+            if not hasattr(user_config,'DOPT_DESC_TIME'):
+                print("WARNING: Option config.DOPT_DESC_TIME was not set")
+                print("         Will use config.CHIMES_BUILD_TIME")
+                user_config.DOPT_DESC_TIME = user_config.CHIMES_BUILD_TIME
+
+            if not hasattr(user_config,'DOPT_DESC_QUEUE'):
+                print("WARNING: Option config.DOPT_DESC_QUEUE was not set")
+                print("         Will use config.CHIMES_BUILD_QUEUE")
+                user_config.DOPT_DESC_QUEUE = user_config.CHIMES_BUILD_QUEUE
+
+            if not hasattr(user_config,'DOPT_DESC_MODULES'):
+                print("WARNING: Option config.DOPT_DESC_MODULES was not set")
+                print("         Will use config.CHIMES_LSQ_MODULES")
+                user_config.DOPT_DESC_MODULES = getattr(user_config, 'CHIMES_LSQ_MODULES', "")
+
+            # Maxvol compute-node job resources (defaults mirror descriptor / build job)
+            if not hasattr(user_config,'DOPT_MAXVOL_NODES'):
+                print("WARNING: Option config.DOPT_MAXVOL_NODES was not set")
+                print("         Will use config.CHIMES_BUILD_NODES")
+                user_config.DOPT_MAXVOL_NODES = user_config.CHIMES_BUILD_NODES
+
+            if not hasattr(user_config,'DOPT_MAXVOL_PPN'):
+                print("WARNING: Option config.DOPT_MAXVOL_PPN was not set")
+                print("         Will use config.HPC_PPN")
+                user_config.DOPT_MAXVOL_PPN = user_config.HPC_PPN
+
+            if not hasattr(user_config,'DOPT_MAXVOL_TIME'):
+                print("WARNING: Option config.DOPT_MAXVOL_TIME was not set")
+                print("         Will use config.CHIMES_BUILD_TIME")
+                user_config.DOPT_MAXVOL_TIME = user_config.CHIMES_BUILD_TIME
+
+            if not hasattr(user_config,'DOPT_MAXVOL_QUEUE'):
+                print("WARNING: Option config.DOPT_MAXVOL_QUEUE was not set")
+                print("         Will use config.CHIMES_BUILD_QUEUE")
+                user_config.DOPT_MAXVOL_QUEUE = user_config.CHIMES_BUILD_QUEUE
+
+            if not hasattr(user_config,'DOPT_MAXVOL_MODULES'):
+                print("WARNING: Option config.DOPT_MAXVOL_MODULES was not set")
+                print("         Will use config.CHIMES_LSQ_MODULES")
+                user_config.DOPT_MAXVOL_MODULES = getattr(user_config, 'CHIMES_LSQ_MODULES', "")
+
+            if not hasattr(user_config,'DOPT_MAXVOL_MEM'):
+                # Empty: helpers only apply job_mem on UM-ARC; leave unset by default
+                user_config.DOPT_MAXVOL_MEM = ""
+
+            if not hasattr(user_config,'DOPT_MAXVOL_PYTHON') or not user_config.DOPT_MAXVOL_PYTHON:
+                # Python used only by the maxvol compute job (must import maxvolpy).
+                # Keep separate from HPC_PYTHON so the rest of ALD is unaffected.
+                print("WARNING: Option config.DOPT_MAXVOL_PYTHON was not set")
+                print("         Will use config.HPC_PYTHON for the maxvol job.")
+                print("         Set DOPT_MAXVOL_PYTHON to a python that has maxvolpy")
+                print("         (e.g. .../envs/Pmini/bin/python) if HPC_PYTHON does not.")
+                user_config.DOPT_MAXVOL_PYTHON = user_config.HPC_PYTHON
+
         if not hasattr(user_config,'CALC_REPO_ENER_CENT_QUEUE'):
 
             # Queue for central repo energy calculations
