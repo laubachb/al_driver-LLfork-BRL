@@ -88,6 +88,9 @@ implementation in `src/maxvol_local.py` is used. In this driver a "cluster" is a
 descriptor-space clusters of `DOPT_LOCAL` are called groups (see `src/dopt_local.py`). `DOPT_LOCAL` writes
 the global grade to `dopt_cluster_gamma_global.txt` next to the local grade in `dopt_cluster_gamma.txt`.
 
+A worked example with every method is provided in
+[`examples/cluster_based_active_learning_single_statepoint-VASP-selection_methods/`](examples/cluster_based_active_learning_single_statepoint-VASP-selection_methods/).
+
 D-Optimality Cluster Selection
 ------------------------
 
