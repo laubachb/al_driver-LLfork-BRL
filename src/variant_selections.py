@@ -28,6 +28,39 @@ except Exception:  # plotting is optional
 
 # ---------------------------------------------------------------- shared helpers
 
+def md_completed_fraction(md_dir, md_input=None):
+    """Fraction of the requested MD steps that were actually run (ChIMES md_statistics.out vs N_MDSTP).
+
+    Used to guard the D-opt / QBC stop rule: an MD that crashed early gives a tiny, unrepresentative
+    candidate pool, and "no candidate above the threshold" then says nothing about convergence.
+    Returns 1.0 when the information is not available (non-ChIMES MD), so the guard is inert there.
+    """
+    try:
+        if md_input is None:
+            md_input = [f for f in sorted(os.listdir(md_dir)) if f.endswith("run_md.in")][0]
+        lines = open(os.path.join(md_dir, md_input)).read().split("\n")
+        nreq  = [int(lines[i + 1].split()[0]) for i, l in enumerate(lines) if "N_MDSTP" in l][0]
+        ndone = 0
+        with open(os.path.join(md_dir, "md_statistics.out")) as f:
+            for l in f:
+                t = l.split()
+                if t and t[0].isdigit():
+                    ndone = int(t[0])
+        return min(1.0, ndone / float(nreq))
+    except Exception as e:
+        print("md_completed_fraction: could not determine MD progress in", md_dir, "(", e, ") - assuming complete")
+        return 1.0
+
+
+def stop_allowed(n_cases, min_frac):
+    """True if every case's MD ran at least min_frac of its requested steps (see md_completed_fraction)."""
+    fracs = [md_completed_fraction("CASE-" + str(c) + "_INDEP_0") for c in range(n_cases)]
+    ok = min(fracs) >= min_frac
+    print("stop-rule guard: MD completed fractions =", ["%.3f" % f for f in fracs],
+          "; required >=", min_frac, "->", "stop allowed" if ok else "stop NOT allowed, cycle continues")
+    return ok
+
+
 def _read_xyz_frames(path):
     """Multi-frame xyz with 'Lx Ly Lz' comment lines -> list of (natoms, [lines of that frame])."""
     frames = []

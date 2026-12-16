@@ -1142,6 +1142,9 @@ def gen_subset_dopt(**kwargs):
     default_keys[27] = "maxvol_job_account" ; default_values[27] = ""          # empty → use job_account
     default_keys[28] = "maxvol_job_python"  ; default_values[28] = ""          # empty → use job_python; should provide maxvolpy
     default_keys.append("gamma_abs"); default_values.append(False)   # score max |a.A^-1| (standard extrapolation grade) instead of signed max
+    default_keys.append("local_k")   ; default_values.append(0)       # > 1: cluster-local D-opt, one MaxVol basis per descriptor-space group (dopt_local.py)
+    default_keys.append("local_pca") ; default_values.append(20)      # principal components used for the grouping
+    default_keys.append("local_seed"); default_values.append(42)      # random state of the grouping
 
     args = dict(list(zip(default_keys, default_values)))
     args.update(kwargs)
@@ -1272,6 +1275,10 @@ def gen_subset_dopt(**kwargs):
             "--traj-list", os.path.join(curr_dir, traj_list_path)])
     if COMPONENT:
         maxvol_cmd_parts.append("--component")
+    LOCAL_K = int(args["local_k"])
+    if LOCAL_K > 1:
+        maxvol_cmd_parts.extend(["--local-k", str(LOCAL_K), "--local-pca", str(int(args["local_pca"])),
+                                 "--local-seed", str(int(args["local_seed"]))])
     maxvol_cmd_parts.extend(["|", "tee", "dopt_maxvol_job.log"])
     maxvol_job_cmd = " ".join(maxvol_cmd_parts)
 
@@ -1363,6 +1370,27 @@ def gen_subset_dopt(**kwargs):
         cand_amat_path, inverse_a_subset, all_clusters, component=COMPONENT, gamma_abs=GAMMA_ABS)
     print("gen_subset_dopt: gamma definition = {} over components, mean over atoms".format(
         "max |a.A^-1|" if GAMMA_ABS else "signed max a.A^-1 (legacy)"))
+
+    if LOCAL_K > 1:
+        # cluster-local grade: every atom is graded against the basis of its own descriptor-space group.
+        # The global grade is kept in dopt_cluster_gamma_global.txt for comparison.
+        import dopt_local
+        import variant_selections
+        local_path = os.path.join(MAXVOL_DIR, "local_bases.npz")
+        if not os.path.exists(local_path):
+            print("ERROR (gen_subset_dopt): Maxvol job did not produce {}.".format(local_path))
+            exit()
+        np.savetxt("dopt_cluster_gamma_global.txt", cluster_gamma)
+        local_bases = dopt_local.LocalBases(local_path)
+        atom_groups = []
+        atom_scores = variant_selections._stream_atom_scores(
+            cand_amat_path, [n for n, _ in all_clusters],
+            local_bases.scorer(COMPONENT, GAMMA_ABS, groups_out=atom_groups))
+        cluster_gamma = np.array([float(np.mean(sc)) for sc in atom_scores])
+        np.savetxt("dopt_atom_groups.txt", np.array(atom_groups, dtype=int), fmt="%d")
+        print("gen_subset_dopt: cluster-local grade with {} groups; candidate atoms per group = {}".format(
+            local_bases.n_groups, np.bincount(atom_groups, minlength=local_bases.n_groups).tolist()))
+        del local_bases
 
     del inverse_a_subset
     gc.collect()

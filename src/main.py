@@ -499,6 +499,9 @@ def main(args):
                 if config.DO_DOPT:
                     n_dopt_sel = gen_selections.gen_subset_dopt(
                             gamma_min          = config.DOPT_GAMMA_MIN,
+                            local_k            = config.DOPT_LOCAL_K,
+                            local_pca          = config.DOPT_LOCAL_PCA,
+                            local_seed         = config.DOPT_LOCAL_SEED,
                             gamma_abs          = config.DOPT_GAMMA_ABS,
                             gamma_max          = config.DOPT_GAMMA_MAX,
                             component          = config.DO_COMPONENT,
@@ -1129,6 +1132,9 @@ def main(args):
                     if config.DO_DOPT:
                         n_dopt_sel = gen_selections.gen_subset_dopt(
                                 gamma_min          = config.DOPT_GAMMA_MIN,
+                                local_k            = config.DOPT_LOCAL_K,
+                                local_pca          = config.DOPT_LOCAL_PCA,
+                                local_seed         = config.DOPT_LOCAL_SEED,
                                 gamma_abs          = config.DOPT_GAMMA_ABS,
                                 gamma_max          = config.DOPT_GAMMA_MAX,
                                 component          = config.DO_COMPONENT,
@@ -1205,7 +1211,8 @@ def main(args):
                     helpers.email_user(config.DRIVER_DIR, EMAIL_ADD, "ALC-" + str(THIS_ALC) + " status: " + "CLU_SELECTION: COMPLETE ")
 
                     if ((config.DO_DOPT or config.DO_QBC) and n_dopt_sel == 0
-                            and getattr(config, 'DOPT_STOP_ON_EMPTY', True)):
+                            and getattr(config, 'DOPT_STOP_ON_EMPTY', True)
+                            and variant_selections.stop_allowed(config.NO_CASES, config.DOPT_STOP_MIN_MD_FRAC)):
                         if THIS_ALC == 0:
                             print("ERROR (gen_subset_dopt): No clusters selected at ALC-0.")
                             print("Cannot continue active learning without an initial selection.")
@@ -1253,7 +1260,8 @@ def main(args):
                                             maxvol_job_walltime=str(config.DOPT_MAXVOL_TIME),
                                             maxvol_job_queue=config.DOPT_MAXVOL_QUEUE,
                                             maxvol_job_modules=config.DOPT_MAXVOL_MODULES))
-                if n_fr_above == 0 and getattr(config, 'DOPT_STOP_ON_EMPTY', True):
+                if (n_fr_above == 0 and getattr(config, 'DOPT_STOP_ON_EMPTY', True)
+                        and variant_selections.stop_allowed(config.NO_CASES, config.DOPT_STOP_MIN_MD_FRAC)):
                     print("select_frames_dopt: no bulk frame reaches DOPT_GAMMA_MIN - frames-only D-opt AL converged.")
                     gen_selections.finish_dopt_al_convergence(restart_controller, THIS_ALC, EMAIL_ADD, config.DRIVER_DIR)
                     break

@@ -33,7 +33,8 @@ if _SRC_DIR not in sys.path:
 import gen_selections  # noqa: E402
 
 
-def run_maxvol(amat_path, fm_setup, traj_list_path, component, rcond, outdir):
+def run_maxvol(amat_path, fm_setup, traj_list_path, component, rcond, outdir,
+               local_k=0, local_pca=20, local_seed=42):
     """
     Stream-build A_atomic, drop null columns, maxvol, write square inverse.
 
@@ -174,6 +175,14 @@ def run_maxvol(amat_path, fm_setup, traj_list_path, component, rcond, outdir):
         inverse_a_subset.shape,
         inverse_a_subset.shape[0] == inverse_a_subset.shape[1]))
 
+    if local_k and int(local_k) > 1:
+        # cluster-local D-optimality: one MaxVol basis per descriptor-space group of training atoms
+        import dopt_local
+        say("run_dopt_maxvol: fitting {} local bases (n_pca={}, seed={})".format(local_k, local_pca, local_seed))
+        dopt_local.fit_local_bases(A_work, 3 if component else 1, int(local_k),
+                                   os.path.join(outdir, "local_bases.npz"),
+                                   n_pca=int(local_pca), seed=int(local_seed), rcond=rcond, say=say)
+
     del a_subset
     del A_work
     gc.collect()
@@ -204,6 +213,12 @@ def main(argv=None):
                         help="pinv relative singular-value cutoff")
     parser.add_argument("--outdir", default=".",
                         help="Directory for A_atomic.txt and inverse_A_subset.npy")
+    parser.add_argument("--local-k", type=int, default=0,
+                        help="> 1: also fit this many cluster-local MaxVol bases (dopt_local.py)")
+    parser.add_argument("--local-pca", type=int, default=20,
+                        help="principal components used to group the training atoms")
+    parser.add_argument("--local-seed", type=int, default=42,
+                        help="random state of the grouping")
     args = parser.parse_args(argv)
 
     amat = os.path.abspath(args.amat)
@@ -215,7 +230,8 @@ def main(argv=None):
         print("ERROR: A matrix not found:", amat)
         sys.exit(1)
 
-    run_maxvol(amat, fm_setup, traj_list, args.component, args.rcond, outdir)
+    run_maxvol(amat, fm_setup, traj_list, args.component, args.rcond, outdir,
+               local_k=args.local_k, local_pca=args.local_pca, local_seed=args.local_seed)
 
 
 if __name__ == "__main__":

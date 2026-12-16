@@ -87,6 +87,17 @@ def print_help():
     PARAM.append("MEM_CYCL");                       VARTYP.append("int");           DETAILS.append("Number of MC cycles to use during cluster selection")
     PARAM.append("MEM_NSEL");                       VARTYP.append("int");           DETAILS.append("Number of clusters to select")
     PARAM.append("MEM_ECUT");                       VARTYP.append("float");         DETAILS.append("Maximum ChIMES \"dumb\" energy cutoff for cluster selection")
+    PARAM.append("CLUSTER_SELECTION");              VARTYP.append("str");           DETAILS.append("How molecular clusters are chosen for QM labeling: NONE (bulk frames only), MC (energy histogram), RANDOM, DOPT (global D-optimal grade), DOPT_LOCAL (grade against the basis of the candidate's own descriptor-space group), QBC (committee disagreement). When set, overrides DO_CLUSTER / DO_DOPT / DO_QBC")
+    PARAM.append("FRAME_SELECTION");                VARTYP.append("str");           DETAILS.append("How bulk MD frames are chosen for QM labeling: STRIDE (evenly spaced, default) or DOPT (largest D-optimal grade). When set, overrides DOPT_FRAMES")
+    PARAM.append("DOPT_NFRAMES");                   VARTYP.append("int");           DETAILS.append("Number of bulk frames labeled per cycle when FRAME_SELECTION is DOPT (default: 20)")
+    PARAM.append("DOPT_GAMMA_ABS");                 VARTYP.append("bool");          DETAILS.append("If true, grade with max |a.A^-1| (the standard extrapolation grade); if false, the signed maximum (default: False)")
+    PARAM.append("DOPT_STOP_MIN_MD_FRAC");          VARTYP.append("float");         DETAILS.append("Do not declare convergence from an empty selection unless the MD ran at least this fraction of its steps (default: 0.0 = no check)")
+    PARAM.append("DOPT_LOCAL_K");                   VARTYP.append("int");           DETAILS.append("Number of descriptor-space groups for CLUSTER_SELECTION = DOPT_LOCAL (default: 6)")
+    PARAM.append("DOPT_LOCAL_PCA");                 VARTYP.append("int");           DETAILS.append("Principal components used to group the training atoms for DOPT_LOCAL (default: 20)")
+    PARAM.append("DOPT_LOCAL_SEED");                VARTYP.append("int");           DETAILS.append("Random state of the DOPT_LOCAL grouping (default: 42)")
+    PARAM.append("QBC_K");                          VARTYP.append("int");           DETAILS.append("Committee size for CLUSTER_SELECTION = QBC (default: 8)")
+    PARAM.append("QBC_THRESH");                     VARTYP.append("float");         DETAILS.append("QBC: select clusters whose committee force disagreement is at least this multiple of the training force RMSE (default: 1.0)")
+    PARAM.append("QBC_RIDGE");                      VARTYP.append("float");         DETAILS.append("QBC: ridge parameter of the committee fits (default: 1.0e-6)")
     PARAM.append("DO_DOPT");                        VARTYP.append("bool");          DETAILS.append("If true (and DO_CLUSTER is true), use D-optimality (maxvol) for cluster downselection instead of MC energy histogram; skips ChIMES dumb-energy calculation")
     PARAM.append("DOPT_GAMMA_MIN");                 VARTYP.append("float");         DETAILS.append("Lower gamma threshold for D-optimality cluster selection (default: 3.0)")
     PARAM.append("DOPT_GAMMA_MAX");                 VARTYP.append("float");         DETAILS.append("Upper gamma threshold for D-optimality cluster selection (default: 10.0)")
@@ -720,7 +731,67 @@ def check_LMP(user_config):
         else:
             user_config.LMP_EXE = None    
     
+CLUSTER_SELECTION_METHODS = ("NONE", "MC", "RANDOM", "DOPT", "DOPT_LOCAL", "QBC")
+FRAME_SELECTION_METHODS   = ("STRIDE", "DOPT")
+
+
+def apply_selection_methods(user_config):
+    """
+    Translate the two selection keywords into the individual switches the driver reads.
+
+    CLUSTER_SELECTION : how the molecular clusters sent to the QM code are chosen
+        "NONE"        no clusters, bulk MD frames only                   (DO_CLUSTER = False)
+        "MC"          Monte Carlo flattening of the ChIMES energy histogram, MEM_NSEL per cycle
+        "RANDOM"      MEM_NSEL clusters drawn at random                   (MC with MEM_CYCL = 0)
+        "DOPT"        D-optimal extrapolation grade against one MaxVol basis of the training set
+        "DOPT_LOCAL"  D-optimal grade against the MaxVol basis of the candidate's own descriptor-space
+                      group (DOPT_LOCAL_K groups, 6 if not set)
+        "QBC"         query by committee: force disagreement of a bootstrap committee
+    FRAME_SELECTION : how the bulk MD frames sent to the QM code are chosen
+        "STRIDE"      evenly spaced along the trajectory (default)
+        "DOPT"        the DOPT_NFRAMES frames with the largest D-optimal grade
+
+    Configs that do not set CLUSTER_SELECTION / FRAME_SELECTION are left untouched, so the older switches
+    (DO_CLUSTER, DO_DOPT, DO_QBC, DOPT_FRAMES, DOPT_LOCAL_K, MEM_CYCL) keep working. When a keyword is
+    set it takes precedence over those switches.
+    """
+    def _set(name, value):
+        if hasattr(user_config, name) and getattr(user_config, name) != value:
+            print("WARNING: config.{} = {} is overridden to {} by the selection keywords".format(
+                name, getattr(user_config, name), value))
+        setattr(user_config, name, value)
+
+    frames = None
+    if hasattr(user_config, "FRAME_SELECTION"):
+        frames = str(user_config.FRAME_SELECTION).upper()
+        if frames not in FRAME_SELECTION_METHODS:
+            print("ERROR: config.FRAME_SELECTION must be one of", FRAME_SELECTION_METHODS)
+            exit()
+        _set("DOPT_FRAMES", frames == "DOPT")
+
+    if hasattr(user_config, "CLUSTER_SELECTION"):
+        method = str(user_config.CLUSTER_SELECTION).upper()
+        if method not in CLUSTER_SELECTION_METHODS:
+            print("ERROR: config.CLUSTER_SELECTION must be one of", CLUSTER_SELECTION_METHODS)
+            exit()
+        _set("DO_CLUSTER", method != "NONE")
+        # frames-only D-opt needs the D-opt machinery even though no clusters are selected
+        _set("DO_DOPT", method in ("DOPT", "DOPT_LOCAL") or (method == "NONE" and frames == "DOPT"))
+        _set("DO_QBC", method == "QBC")
+        if method == "RANDOM":
+            _set("MEM_CYCL", 0)
+        if method == "DOPT_LOCAL":
+            if int(getattr(user_config, "DOPT_LOCAL_K", 0)) < 2:
+                user_config.DOPT_LOCAL_K = 6
+        else:
+            _set("DOPT_LOCAL_K", 0)
+        print("Selection: clusters by {}, bulk frames by {}".format(method, frames or "STRIDE"))
+
+
 def verify(user_config):
+
+    apply_selection_methods(user_config)
+
 
     """
     
@@ -1540,8 +1611,10 @@ def verify(user_config):
 
             user_config.DO_DOPT = False
 
-        # --- study-variant flags (branch blaubach/study-variants) ---
+        # --- options of the additional selection methods (inert at their defaults) ---
         for name, default in (("DOPT_GAMMA_ABS", False), ("DOPT_FRAMES", False), ("DOPT_NFRAMES", 20),
+                              ("DOPT_STOP_MIN_MD_FRAC", 0.0),
+                              ("DOPT_LOCAL_K", 0), ("DOPT_LOCAL_PCA", 20), ("DOPT_LOCAL_SEED", 42),
                               ("DO_QBC", False), ("QBC_K", 8), ("QBC_THRESH", 1.0), ("QBC_RIDGE", 1.0e-6)):
             if not hasattr(user_config, name):
                 print("WARNING: Option config.{} was not set; using {}".format(name, default))

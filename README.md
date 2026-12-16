@@ -31,6 +31,63 @@ Documentation
 
 <hr>
 
+Selection Methods
+------------------------
+
+Each active-learning cycle labels two kinds of configurations with the QM code: molecular clusters cut
+from the MD trajectory and whole bulk MD frames. Two keywords in `config.py` choose how each kind is
+selected.
+
+| `CLUSTER_SELECTION` | Clusters sent to QM | Stops by itself |
+|------|------|------|
+| `"NONE"` | none (bulk frames only) | no, unless `FRAME_SELECTION = "DOPT"` |
+| `"MC"` | `MEM_NSEL` per cycle by Monte Carlo flattening of the ChIMES energy histogram | no |
+| `"RANDOM"` | `MEM_NSEL` per cycle drawn at random (baseline) | no |
+| `"DOPT"` | every cluster whose D-optimal grade against one MaxVol basis of the training set lies in `[DOPT_GAMMA_MIN, DOPT_GAMMA_MAX]` | yes |
+| `"DOPT_LOCAL"` | as `"DOPT"`, but each atom is graded against the MaxVol basis of its own descriptor-space group (`DOPT_LOCAL_K` groups) | yes |
+| `"QBC"` | every cluster whose bootstrap-committee force disagreement is at least `QBC_THRESH` times the training force RMSE | yes |
+
+| `FRAME_SELECTION` | Bulk frames sent to QM |
+|------|------|
+| `"STRIDE"` (default) | evenly spaced along the trajectory |
+| `"DOPT"` | the `DOPT_NFRAMES` frames with the largest D-optimal grade |
+
+Examples:
+
+```python
+CLUSTER_SELECTION = "DOPT"                                  # D-optimal clusters, evenly spaced frames
+CLUSTER_SELECTION = "DOPT";  FRAME_SELECTION = "DOPT"       # D-optimal clusters and frames
+CLUSTER_SELECTION = "NONE";  FRAME_SELECTION = "DOPT"       # D-optimal bulk frames, no clusters
+CLUSTER_SELECTION = "DOPT_LOCAL"; DOPT_LOCAL_K = 6          # cluster-local D-optimality
+```
+
+The methods marked "stops by itself" end active learning when a cycle selects nothing
+(`DOPT_STOP_ON_EMPTY = True`). An MD run that crashes early produces few candidates, and an empty
+selection from such a run does not indicate convergence. Set `DOPT_STOP_MIN_MD_FRAC` (for example `0.9`)
+to require that the MD ran at least that fraction of its steps before the stop is accepted; otherwise the
+cycle continues and labels the bulk frames of the short trajectory.
+
+The keywords are translated into the older switches (`DO_CLUSTER`, `DO_DOPT`, `DO_QBC`, `DOPT_FRAMES`,
+`MEM_CYCL`), which remain valid on their own: a config that sets neither keyword behaves as before.
+
+| Option | Default | Used by | Description |
+|------|------|------|------|
+| `DOPT_GAMMA_ABS` | `False` | DOPT, DOPT_LOCAL | Grade with max \|a·A⁻¹\| (the standard extrapolation grade) instead of the signed maximum. |
+| `DOPT_STOP_MIN_MD_FRAC` | `0.0` | DOPT, DOPT_LOCAL, QBC | Minimum completed fraction of the MD for an empty selection to end active learning. |
+| `DOPT_NFRAMES` | `20` | `FRAME_SELECTION = "DOPT"` | Bulk frames labeled per cycle. |
+| `DOPT_LOCAL_K` | `6` | DOPT_LOCAL | Number of descriptor-space groups. Groups too small for a full-rank basis are merged. |
+| `DOPT_LOCAL_PCA` | `20` | DOPT_LOCAL | Principal components of the standardized per-atom rows used for the grouping. |
+| `DOPT_LOCAL_SEED` | `42` | DOPT_LOCAL | Random state of the grouping. |
+| `QBC_K` | `8` | QBC | Committee size. |
+| `QBC_THRESH` | `1.0` | QBC | Selection threshold in units of the training force RMSE. |
+| `QBC_RIDGE` | `1.0e-6` | QBC | Ridge parameter of the committee fits. |
+
+`DOPT_LOCAL` and `QBC` reuse the descriptor and MaxVol job settings (`DOPT_DESC_*`, `DOPT_MAXVOL_*`).
+`DOPT_LOCAL` needs scikit-learn in `DOPT_MAXVOL_PYTHON`. If `maxvolpy` is not installed, the numpy
+implementation in `src/maxvol_local.py` is used. In this driver a "cluster" is a molecular fragment; the
+descriptor-space clusters of `DOPT_LOCAL` are called groups (see `src/dopt_local.py`). `DOPT_LOCAL` writes
+the global grade to `dopt_cluster_gamma_global.txt` next to the local grade in `dopt_cluster_gamma.txt`.
+
 D-Optimality Cluster Selection
 ------------------------
 
