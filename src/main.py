@@ -776,6 +776,10 @@ def main(args):
                 print("Error in main driver while building Amat: unkown IGAS QM method:", config.IGAS_QM_METHOD)
                 exit()
             
+            if THIS_ALC > 1 and not glob.glob(qm_all_path + "*.xyzf"):
+                # the previous cycle selected no clusters (bulk frames only): no cluster labels to add
+                qm_all_path = ""
+
             if THIS_ALC > 1:
             
                 if config.BULK_QM_METHOD == "VASP":
@@ -1233,7 +1237,12 @@ def main(args):
             tasks = ["20"]
             
             if config.DO_CLUSTER:
-                tasks = ["20","all"]
+                if os.path.isfile("all.selection.dat") and os.path.getsize("all.selection.dat") == 0:
+                    # empty cluster selection that did not end active learning (see DOPT_STOP_MIN_MD_FRAC):
+                    # there is nothing to label in <QM>-all, so only the bulk frames are sent to the QM code
+                    print("No clusters were selected in this cycle: QM labeling of bulk frames only.")
+                else:
+                    tasks = ["20","all"]
 
             if config.DOPT_FRAMES and (not config.DO_CLUSTER) and (not restart_controller.CLEANSETUP_QM):
                 # frames-only D-opt: no cluster selection ran, so run maxvol here and grade the bulk frames
@@ -1425,7 +1434,7 @@ def main(args):
             
                 print("post-processing...")    
 
-                if config.DO_CLUSTER:
+                if config.DO_CLUSTER and "all" in tasks:
                 
                     # Do all first... extract only forces and energies
                 
