@@ -11,6 +11,28 @@ import os
 import subprocess
 
 
+class _RetryPopen(subprocess.Popen):
+    """subprocess.Popen that waits and retries when the process cannot be created (EAGAIN).
+
+    The driver runs for days on a login node, where a per-user process limit is shared with everything
+    else the user runs. A fork that fails for a moment would otherwise end the whole campaign.
+    """
+    def __init__(self, *args, **kwargs):
+        for attempt in range(60):
+            try:
+                super().__init__(*args, **kwargs)
+                return
+            except BlockingIOError:
+                if attempt == 59:
+                    raise
+                print("WARNING: could not start a process (resource temporarily unavailable); retrying in 10 s")
+                time.sleep(10)
+
+
+subprocess.Popen = _RetryPopen   # used by subprocess.run / check_output / call in every driver module
+
+
+
 """ Small helper functions and utilities general to the ALC process. """
 
 def findinfile(search_str,search_file):
