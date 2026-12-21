@@ -857,7 +857,10 @@ def setup_vasp(my_ALC, *argv, **kwargs):
         tag = len(str(len(tag)))
         tag = "".zfill(tag+1)
 
-        temp   = helpers.head(glob.glob("*" + tag + "*POSCAR")[0],1)[0].split()[-2]
+        # cluster POSCARs carry no "#" index, so the tag may match none of them (e.g. a single selected cluster):
+        # every POSCAR of a case has the same temperature, so any of them will do
+        first_poscar = sorted(glob.glob("*" + tag + "*POSCAR") or glob.glob("*POSCAR"))[0]
+        temp   = helpers.head(first_poscar,1)[0].split()[-2]
 
         incars.remove(temp +".INCAR")
 
